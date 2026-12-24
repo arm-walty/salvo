@@ -1,0 +1,17 @@
+{
+ "name": "Salvo 2 · Tank battles",
+ "short_name": "Salvo",
+ "description": "Turn-based tank artillery with a 64-level campaign. Plays offline.",
+ "start_url": "./",
+ "scope": "./",
+ "display": "fullscreen",
+ "display_override": ["fullscreen", "standalone"],
+ "orientation": "any",
+ "background_color": "#0b1422",
+ "theme_color": "#0b1422",
+ "icons": [
+  {"src": "icon-192.png", "sizes": "192x192", "type": "image/png"},
+  {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"},
+  {"src": "icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+ ]
+}
