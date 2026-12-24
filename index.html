@@ -165,6 +165,9 @@ dialog.big{width:min(1060px,96vw)}
 .vol{grid-column:1/-1;display:flex;flex-direction:column;gap:6px;padding:6px 4px;font-size:14px;color:#c9d6e5}.vol input{width:100%;--val:50%;--clr:#ff8a3d}
 
 .ver{margin-top:22px;font-size:12px;opacity:.55;text-align:center}
+/* Level results: the main action gets its own row, the rest share one below */
+.actions.after{display:flex;flex-wrap:wrap;gap:10px}.actions.after button{flex:1 1 0}.actions.after button{min-width:0;padding:0 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;justify-content:center}.actions.after button.primary{flex-basis:100%}
+@media(max-width:480px){.actions.after button:not(.primary){font-size:14px;padding:0 4px;gap:5px}.actions.after button:not(.primary) svg{width:15px;height:15px;margin:0}}
 </style><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#0b1422"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Salvo"></head>
 <body>
 <main>
@@ -205,7 +208,7 @@ dialog.big{width:min(1060px,96vw)}
 <button id="fire" onclick="fire()"></button>
 </div></main>
 <dialog id="modal"><div id="body"></div></dialog>
-<script>globalThis.SALVO_BUILD="24 Dec 2026, 09:55 · 916a7e"</script><script>
+<script>globalThis.SALVO_BUILD="24 Dec 2026, 10:04 · af051e"</script><script>
 (function(global,factory){typeof exports==="object"&&typeof module!=="undefined"?factory(exports):typeof define==="function"&&define.amd?define(["exports"],factory):(global=typeof globalThis!=="undefined"?globalThis:global||self,factory(global.planck={}))})(this,(function(exports2){"use strict";
 /**
  * Planck.js v1.4.2
@@ -2348,7 +2351,7 @@ function campaignFinish(won){
  let why=s.result?.reason,msg=won?'':'<p>'+(why==='ammo'?'You ran out of shells.':why==='time'?'Time ran out.':'Your tank was destroyed.')+' Use the dashed line from your last shot to adjust.</p>';
  if(chapterDone)msg='<p><b>'+L.ch.title+' complete!</b> '+(next<0?'You finished the world tour. Go back for every star.':nextOpen?'Next stop: '+chapters[L.k+1].title+', '+chapters[L.k+1].place+'.':'Collect '+gate(L.k+1)+' stars in total to unlock '+chapters[L.k+1].title+'. You have '+campStars()+'.')+'</p>';
  const score='<div class="score">'+parts.map(([n,v])=>'<div><span>'+n+'</span><b>'+v.toLocaleString('en-US')+'</b></div>').join('')+'<div class="total"><span>Score</span><b>'+total.toLocaleString('en-US')+'</b></div>'+(newBest?'<em>New personal best!</em>':oldBest?'<em class="dim">Best '+oldBest.toLocaleString('en-US')+'</em>':'')+'</div>';
- const view=()=>{bigModal(won?(L.boss?'Boss defeated':'Level complete'):'Defeated','<div class="result"><div class="bigstars">'+[0,1,2].map(k=>'<i class="'+(k<stars?'on':'')+'" style="animation-delay:'+(k*.35+.2)+'s">'+icon('star')+'</i>').join('')+'</div><ul class="goals">'+goal(won,starGoals(L)[0])+goal(won&&me.hp>=50,starGoals(L)[1])+goal(won&&third,starGoals(L)[2]+(L.type==='survive'?'':' · you took '+shots))+'</ul>'+score+msg+'</div><div class="actions">'+(won&&nextOpen?'<button class="primary" onclick="'+(next%8?'levelCard('+next+')':'chapterMap('+(next/8)+')')+'">'+icon('play')+(next%8?'Next level':'Next chapter')+'</button>':'')+'<button '+(won&&nextOpen?'':'class="primary"')+' onclick="campaignStart('+g+')">'+icon('again')+'Retry</button><button onclick="chapterMap('+L.k+')">Map</button>'+(bestShot?'<button onclick="replayBest()">'+icon('play')+'Best shot</button>':'')+'</div>',true);
+ const view=()=>{bigModal(won?(L.boss?'Boss defeated':'Level complete'):'Defeated','<div class="result"><div class="bigstars">'+[0,1,2].map(k=>'<i class="'+(k<stars?'on':'')+'" style="animation-delay:'+(k*.35+.2)+'s">'+icon('star')+'</i>').join('')+'</div><ul class="goals">'+goal(won,starGoals(L)[0])+goal(won&&me.hp>=50,starGoals(L)[1])+goal(won&&third,starGoals(L)[2]+(L.type==='survive'?'':' · you took '+shots))+'</ul>'+score+msg+'</div><div class="actions after">'+(won&&nextOpen?'<button class="primary" onclick="'+(next%8?'levelCard('+next+')':'chapterMap('+(next/8)+')')+'">'+icon('play')+(next%8?'Next level':'Next chapter')+'</button>':'')+'<button '+(won&&nextOpen?'':'class="primary"')+' onclick="campaignStart('+g+')">'+icon('again')+'Retry</button><button onclick="chapterMap('+L.k+')">Map</button>'+(bestShot?'<button onclick="replayBest()">'+icon('play')+'Best shot</button>':'')+'</div>',true);
  dialog.classList.remove('big')};
  resultView=view;view();
  for(let k=0;k<stars;k++)setTimeout(()=>sound('star',k),550+k*350)
