@@ -373,21 +373,49 @@ const structures={
  stilts:{perch:103,parts:[['column','wood',-26,0],['column','wood',26,0],['plank','wood',0,90]]},
  obelisk:{parts:[['obelisk','stone',-74,0]]},
  tomb:{parts:[['block','stone',-72,0],['block','stone',-72,36],['block','stone',72,0],['block','stone',72,36],['long','stone',0,72],['block','sand',-38,85],['block','sand',0,85],['block','sand',38,85],['tri','sand',0,121],['small','glass',-38,121],['small','glass',38,121]]},
- palisade:{parts:[['column','wood',-58,0],['column','wood',-44,0],['column','wood',44,0],['column','wood',58,0],['plank','wood',-51,90],['plank','wood',51,90]]}
+ palisade:{parts:[['column','wood',-58,0],['column','wood',-44,0],['column','wood',44,0],['column','wood',58,0],['plank','wood',-55,90],['plank','wood',55,90]]},
+ // Wild West
+ watertower:{perch:145,parts:[['tall','wood',-50,0],['tall','wood',50,0],['long','wood',0,132],['barrel','barrel',58,145],['small','wood',-62,145]]},
+ saloon:{parts:[['column','wood',-56,0],['column','wood',56,0],['long','wood',0,90],['roof','wood',0,103],['tnt','tnt',-86,0]]},
+ scaffold:{perch:206,parts:[['column','wood',-46,0],['column','wood',46,0],['plank','wood',0,90],['tnt','tnt',0,103],['column','wood',-46,103],['column','wood',46,103],['plank','wood',0,193]]},
+ // Great Wall
+ pagoda:{perch:49,parts:[['block','stone',-54,0],['block','stone',54,0],['long','wood',0,36],['column','wood',-62,49],['column','wood',62,49],['long','wood',0,139],['roof','wood',0,152],['barrel','barrel',-90,0]]},
+ gate:{parts:[['block','stone',-62,0],['block','stone',-62,36],['block','stone',62,0],['block','stone',62,36],['long','stone',0,72],['tri','wood',0,85],['tnt','tnt',-58,85],['tnt','tnt',58,85]]},
+ // Alps
+ chalet:{parts:[['column','wood',-56,0],['column','wood',56,0],['long','wood',0,90],['roof','wood',0,103],['block','stone',-90,0],['block','ice',90,0]]},
+ lift:{perch:183,parts:[['pole','metal',-46,0],['pole','metal',46,0],['plank','wood',0,170]]},
+ // Lost Temple
+ temple:{perch:85,parts:[['block','sand',-72,0],['block','sand',-36,0],['block','sand',0,0],['block','sand',36,0],['block','sand',72,0],['block','stone',-36,36],['block','stone',0,36],['block','stone',36,36],['plank','stone',0,72],['small','glass',-63,36],['small','glass',63,36]]},
+ altar:{parts:[['column','stone',-50,0],['column','stone',50,0],['long','stone',0,90],['block','sand',-50,103],['block','sand',50,103],['tri','sand',0,103],['tnt','tnt',-88,0]]},
+ // Arctic
+ icefort:{parts:[['block','ice',-62,0],['block','ice',-62,36],['block','ice',62,0],['block','ice',62,36],['long','ice',0,72],['block','ice',-36,85],['block','ice',36,85],['small','ice',0,85]]},
+ mast:{perch:183,parts:[['pole','metal',-42,0],['pole','metal',42,0],['plank','wood',0,170],['barrel','barrel',-78,0],['barrel','barrel',78,0]]},
+ // Ring of Fire
+ colonnade:{perch:145,parts:[['tall','stone',-66,0],['tall','stone',0,0],['tall','stone',66,0],['long','stone',0,132],['block','sand',-56,145],['block','sand',56,145]]},
+ villa:{parts:[['column','sand',-56,0],['column','sand',56,0],['long','stone',0,90],['roof','sand',0,103],['barrel','barrel',-90,0],['barrel','barrel',90,0]]},
+ // Moon
+ lander:{perch:145,parts:[['tall','metal',-48,0],['tall','metal',48,0],['long','metal',0,132],['small','glass',-62,145],['small','glass',62,145],['tnt','tnt',0,0]]},
+ base:{parts:[['column','metal',-56,0],['column','metal',56,0],['long','metal',0,90],['tri','glass',0,103],['small','glass',-58,103],['small','glass',58,103],['barrel','barrel',-90,0]]}
 };
+const lower={scaffold:'watertower',watertower:'saloon',lift:'chalet',mast:'icefort',colonnade:'villa',lander:'base',tower:'hut',stilts:'hut'};
+// Widest reach of a structure from its centre, including a margin.
+const reach=st=>Math.max(...st.parts.map(q=>Math.abs(q[2])+Physics.pieces[q[0]][0]/2))+12;
 function setupWorld(s){
  const cfg=s.cfg;
  s.queue=[];s.landVer=0;
- for(const p of s.players){p.buried=false;p.fort=false;p.perched=false;if(p.kind==='shielded')p.shield=40}
+ for(const p of s.players){p.buried=false;p.fort=false;p.perched=false;delete p.reach;if(p.kind==='shielded')p.shield=40}
  if(!cfg.forts&&!cfg.props)return;
- s.bodies=[];s.flat=[];let id=0;
- const add=(pc,m,x,yb,extra={})=>{const [w,h]=Physics.pieces[pc];s.bodies.push({id:id++,pc,m,x,y:ground(s,clamp(round(x),0,W))-yb-h/2,a:0,hp:Physics.mats[m].hp,...extra})};
+ s.bodies=[];s.flat=[];s.nextId=0;
+ const add=(pc,m,x,yb,extra={})=>{const [w,h]=Physics.pieces[pc];s.bodies.push({id:s.nextId++,pc,m,x,y:ground(s,clamp(round(x),0,W))-yb-h/2,a:0,hp:Physics.mats[m].hp,...extra})};
  for(const f of cfg.forts||[]){
- const p=s.players[f.owner],st=structures[f.tpl],half=Math.max(...st.parts.map(q=>Math.abs(q[2])+Physics.pieces[q[0]][0]/2))+12,base=s.land[p.x];
- // Level the ground under the whole structure so it stands square.
- for(let x=Math.max(0,round(p.x-half));x<=Math.min(W,round(p.x+half));x++)s.land[x]=base;
- s.flat.push([p.x-half-30,p.x+half+30,1]);
- for(const [pc,m,dx,yb] of st.parts)add(pc,f.mat&&m!=='glass'?f.mat:m,p.x+dx,yb,{owner:p.id});
+ const p=s.players[f.owner],base=s.land[p.x];let tpl=f.tpl;
+ // On high ground a tall perch would put the tank off the top of the screen: use a lower building.
+ while(structures[tpl].perch&&base-structures[tpl].perch<175&&lower[tpl])tpl=lower[tpl];
+ const st=structures[tpl],half=reach(st);
+ // Level the ground under the whole structure (and a little beyond, for objects beside it).
+ for(let x=Math.max(0,round(p.x-half-34));x<=Math.min(W,round(p.x+half+34));x++)s.land[x]=base;
+ s.flat.push([p.x-half-34,p.x+half+34,1]);p.reach=half;
+ for(const [pc,m,dx,yb] of st.parts)add(pc,f.mat&&Physics.mats[m].hp<1e3&&m!=='glass'&&m!=='barrel'&&m!=='tnt'?f.mat:m,p.x+dx,yb,{owner:p.id,pin:pc==='boulder'});
  p.fort=true;
  if(st.perch){p.perched=true;p.y=base-st.perch}
  }
@@ -396,17 +424,22 @@ function setupWorld(s){
  for(const o of cfg.props||[]){
  if(o.foe!==undefined&&!foes[o.foe])continue;
  let x=clamp(o.foe!==undefined?foes[o.foe].x+(o.dx||0):round(o.x*W),20,W-20);
- if(o.t==='boulder'&&o.foe!==undefined&&o.dx===undefined){let side=ground(s,x-120)<ground(s,x+120)?-1:1;x=clamp(x+side*120,24,W-24)}
+ // Beside a structure: stand just outside it rather than inside its walls.
+ if(o.foe!==undefined&&foes[o.foe].reach&&o.t!=='boulder'&&Math.abs(o.dx||0)<foes[o.foe].reach+Physics.pieces[o.t][0]/2)x=clamp(foes[o.foe].x+Math.sign(o.dx||1)*(foes[o.foe].reach+Physics.pieces[o.t][0]/2+2),20,W-20);
+ if(o.t==='boulder'&&o.foe!==undefined&&o.dx===undefined){let side=ground(s,x-120)<ground(s,x+120)?-1:1;x=clamp(x+side*Math.max(120,(foes[o.foe].reach||0)+34),24,W-24)}
+ // Never inside another piece standing on the ground: slide along until clear.
+ if(!o.yb){const ow=Physics.pieces[o.t][0],dir=Math.sign(o.dx||(x<W/2?1:-1))||1,busy=x=>s.bodies.some(q=>{const [qw,qh]=Physics.size(q);return Math.abs(q.x-x)<(ow+qw)/2+2&&q.pc!=="tank"&&q.y+qh/2>ground(s,clamp(round(q.x),0,W))-8});
+ for(let n=0;busy(x)&&n<40;n++)x=clamp(x+dir*4,20,W-20)}
  // Barrels and crates get a level patch of ground so they stand still until hit.
  if(o.t!=='boulder'&&!o.yb){
  let r=Physics.pieces[o.t][0]/2+5,hit=x=>s.flat.find(([l,rr])=>x+r>=l&&x-r<=rr),f=hit(x),dir=Math.sign(o.dx||1);
  // Too close to another object's pad: slide along until there is room (structures keep their own pads).
  for(let n=0;f&&!f[2]&&n<20;n++){x=clamp(x+dir*4,20,W-20);f=hit(x)}
- if(!f){let base=s.land[x];for(let i=Math.max(0,x-r);i<=Math.min(W,x+r);i++)s.land[i]=base;s.flat.push([x-r-2,x+r+2])}
+ if(!f||f[2]){let base=s.land[x],fort=i=>s.flat.some(q=>q[2]&&i>=q[0]&&i<=q[1]);for(let i=Math.max(0,x-r);i<=Math.min(W,x+r);i++)if(!fort(i))s.land[i]=base;s.flat.push([x-r-2,x+r+2])}
  }
  add(o.t,o.t==='tnt'||o.t==='barrel'?o.t:'boulder',x,o.yb||0,{pin:o.t==='boulder'})
  }
- for(const p of s.players)if(!p.fixed)s.bodies.push({id:id++,pc:'tank',m:'tank',x:p.x,y:p.y-15,a:0,hp:1e9,pid:p.id});
+ for(const p of s.players)if(!p.fixed)s.bodies.push({id:s.nextId++,pc:'tank',m:'tank',x:p.x,y:p.y-15,a:0,hp:1e9,pid:p.id});
  Physics.box(s);Physics.settle(s,1.6);
  for(const p of s.players)if(p.perched){let k=s.bodies.find(q=>q.pid===p.id);p.x=round(k.x);p.y=k.y+15}
 }
@@ -736,18 +769,19 @@ const Physics=(()=>{
  const V=(x,y)=>PL.Vec2(x/S,y/S);
  // Materials: density, friction, hit points, and how much an impact hurts them.
  const mats={
- wood:{d:.65,f:.6,hp:45,frail:3},sand:{d:1.5,f:.85,hp:80,frail:2.2},stone:{d:2.4,f:.85,hp:150,frail:1.6},glass:{d:.8,f:.3,hp:16,frail:5},
+ wood:{d:.65,f:.6,hp:45,frail:3},sand:{d:1.5,f:.85,hp:80,frail:2.2},stone:{d:2.4,f:.85,hp:150,frail:1.6},glass:{d:.8,f:.3,hp:16,frail:5},ice:{d:.9,f:.14,hp:28,frail:4.2},metal:{d:3.2,f:.5,hp:230,frail:.7},
  barrel:{d:.9,f:.5,hp:12,frail:0},tnt:{d:.8,f:.6,hp:12,frail:0},boulder:{d:2.8,f:.9,hp:1e9,frail:0},tank:{d:3,f:.95,hp:1e9,frail:0}
  };
  // Piece sizes in pixels [width, height].
- const pieces={block:[36,36],small:[18,18],plank:[108,13],long:[150,13],column:[14,90],tall:[16,132],slab:[54,24],tri:[54,40],ball:[26,26],barrel:[22,30],tnt:[30,26],boulder:[46,46],tank:[64,30],obelisk:[24,150]};
+ const pieces={block:[36,36],small:[18,18],plank:[108,13],long:[150,13],column:[14,90],tall:[16,132],slab:[54,24],tri:[54,40],ball:[26,26],barrel:[22,30],tnt:[30,26],boulder:[46,46],tank:[64,30],obelisk:[24,150],roof:[130,36],pole:[10,170],big:[54,54]};
  const recs=new WeakMap();
- const size=k=>pieces[k.pc];
+ const size=k=>k.w?[k.w,k.h]:pieces[k.pc];
+ const tri=k=>k.pc==='tri'||k.pc==='roof';
  function addBody(rec,s,k){
  const [w,h]=size(k),m=mats[k.m];
  let type=k.pc==='tank'?(s.players[k.pid].perched?'dynamic':'kinematic'):k.pin?'static':'dynamic';
  const b=rec.world.createBody({type,position:V(k.x,k.y),angle:k.a||0,fixedRotation:k.pc==='tank',allowSleep:true,angularDamping:.15,linearDamping:.04});
- let shape=k.pc==='tri'?PL.Polygon([V(-w/2,h/2),V(w/2,h/2),V(0,-h/2)]):k.pc==='ball'||k.pc==='boulder'?PL.Circle(w/2/S):PL.Box(w/2/S,h/2/S);
+ let shape=tri(k)?PL.Polygon([V(-w/2,h/2),V(w/2,h/2),V(0,-h/2)]):k.pc==='ball'||k.pc==='boulder'?PL.Circle(w/2/S):PL.Box(w/2/S,h/2/S);
  b.createFixture(shape,{density:m.d,friction:m.f,restitution:.04});
  if(type==='dynamic'){b.setLinearVelocity(PL.Vec2(k.vx||0,k.vy||0));b.setAngularVelocity(k.va||0);if(k.sleep)b.setAwake(false)}
  b.setUserData(k.id);rec.map.set(k.id,b)
@@ -760,7 +794,7 @@ const Physics=(()=>{
  rec.landVer=s.landVer
  }
  function build(s){
- const rec={world:new PL.World({gravity:PL.Vec2(0,26*(s.cfg.gravity||1))}),map:new Map(),hits:[],t:0,quiet:false,collapsed:false,ground:null,landVer:-1};
+ const rec={thud:new Map(),world:new PL.World({gravity:PL.Vec2(0,26*(s.cfg.gravity||1))}),map:new Map(),hits:[],t:0,quiet:false,collapsed:false,ground:null,landVer:-1};
  terrain(rec,s);
  for(const k of s.bodies)addBody(rec,s,k);
  rec.world.on('post-solve',(c,imp)=>{
@@ -777,6 +811,18 @@ const Physics=(()=>{
  emit('chain',k.x,k.y,0,k.pc);
  s.queue.push({x:k.x,y:k.y,t:0,vx:0,vy:0,w:0,fuse:4,r:k.pc==='tnt'?118:88,dmg:k.pc==='tnt'?66:48})
  }
+ // A broken piece splits into two halves that fly apart (halves just crumble), so collapses stay busy.
+ function brk(s,k,emit){
+ k.gone=true;emit('brick',k.x,k.y,mats[k.m].d,k.m);
+ const [w,h]=size(k);
+ if(k.frag||w*h<700||s.bodies.length>90)return;
+ const along=w>=h,hw=along?w/2:w,hh=along?h:h/2,ca=Math.cos(k.a),sa=Math.sin(k.a);
+ for(const side of [-1,1]){
+ const ox=along?side*w/4:0,oy=along?0:side*h/4;
+ s.bodies.push({id:s.nextId++,pc:'frag',m:k.m,w:Math.round(hw),h:Math.round(hh),frag:true,x:k.x+ox*ca-oy*sa,y:k.y+ox*sa+oy*ca,a:k.a,
+ vx:(k.vx||0)+side*(along?1.6:.8),vy:(k.vy||0)-1.4,va:(k.va||0)+side*2.2,hp:mats[k.m].hp*.45,owner:k.owner,born:1})
+ }
+ }
  function damage(s,k,n,emit){
  if(!k||k.gone)return;
  if(k.pc==='tank'){
@@ -787,7 +833,7 @@ const Physics=(()=>{
  if(k.pc==='barrel'||k.pc==='tnt'){if(n>5)explode(s,k,emit);return}
  if(k.pc==='boulder')return;
  k.hp-=Math.max(0,n-2)*3*mats[k.m].frail;
- if(k.hp<=0){k.gone=true;emit('brick',k.x,k.y,mats[k.m].d,k.m)}
+ if(k.hp<=0)brk(s,k,emit)
  }
  function step(s,dt,emit){
  const rec=get(s);terrain(rec,s);
@@ -796,8 +842,13 @@ const Physics=(()=>{
  if(b.getType()==='kinematic')b.setTransform(V(p.x,p.y-15),0)
  }
  rec.world.step(dt,8,3);rec.t+=dt;
- if(!rec.quiet)for(const [a,b,n] of rec.hits){damage(s,byId(s,a),n,emit);damage(s,byId(s,b),n,emit)}
+ if(!rec.quiet)for(const [a,b,n] of rec.hits){
+ const ka=byId(s,a),kb=byId(s,b);damage(s,ka,n,emit);damage(s,kb,n,emit);
+ const k=ka&&!ka.gone?ka:kb&&!kb.gone?kb:null;
+ if(k&&n>7&&k.pc!=='tank'&&rec.t-(rec.thud.get(k.id)??-1)>.35){rec.thud.set(k.id,rec.t);emit('thud',k.x,k.y+size(k)[1]/2,Math.min(n,40),k.m)}
+ }
  rec.hits=[];
+ for(const k of s.bodies)if(!rec.map.has(k.id)&&!k.gone){delete k.born;addBody(rec,s,k)}
  let moving=0;
  for(const k of s.bodies){
  const b=rec.map.get(k.id),pos=b.getPosition(),v=b.getLinearVelocity();
@@ -823,14 +874,14 @@ const Physics=(()=>{
  for(const k of s.bodies){
  if(k.gone||k.pc==='tank')continue;
  const body=rec.map.get(k.id),d=Math.hypot(k.x-x,k.y-y);
- if(d>R)continue;
+ if(!body||d>R)continue;
  if((k.pc==='barrel'||k.pc==='tnt')&&d<r+14){explode(s,k,emit);continue}
  if(k.pin){k.pin=false;body.setType('dynamic')}
  if(body.getType()!=='dynamic')continue;
  const f=dmg*(1-d/R)*.085*Math.sqrt(body.getMass()),ux=(k.x-x)/(d||1),uy=(k.y-y)/(d||1)-.35;
  const at=body.getWorldPoint(PL.Vec2(-ux*.25,-.2));
  body.applyLinearImpulse(PL.Vec2(ux*f,uy*f),at,true);
- if(d<r&&k.pc!=='boulder'){k.hp-=dmg*(1-d/r)*1.15*(mats[k.m].frail>4?2:1);if(k.hp<=0){k.gone=true;emit('brick',k.x,k.y,mats[k.m].d,k.m)}}
+ if(d<r&&k.pc!=='boulder'){k.hp-=dmg*(1-d/r)*1.15*(mats[k.m].frail>4?2:1);if(k.hp<=0)brk(s,k,emit)}
  }
  s.landVer=(s.landVer||0)+1;rec.collapsed=false
  }
@@ -853,14 +904,14 @@ const Physics=(()=>{
  let x0=1e9,x1=-1e9,y0=1e9;for(const k of s.bodies){x0=Math.min(x0,k.x-80);x1=Math.max(x1,k.x+80);y0=Math.min(y0,k.y-80)}
  s.bodyBox=[x0,x1,y0]
  }
- return {build,step,blast,settle,awake,reset:s=>recs.delete(s),box,pieces,mats}
+ return {build,step,blast,settle,awake,reset:s=>recs.delete(s),box,pieces,mats,size}
 })();
 // Does a shell at (x,y) touch a body? Rotated boxes, circles and triangles (as boxes).
 function bodyAt(s,x,y){
  const bb=s.bodyBox;if(!bb||x<bb[0]||x>bb[1]||y<bb[2])return false;
  for(const k of s.bodies){
  if(k.pc==='tank'||k.owner===s.active)continue;
- const [w,h]=Physics.pieces[k.pc],dx=x-k.x,dy=y-k.y;
+ const [w,h]=Physics.size(k),dx=x-k.x,dy=y-k.y;
  if(k.pc==='ball'||k.pc==='boulder'){if(dx*dx+dy*dy<(w/2)**2)return true;continue}
  const c=Math.cos(-k.a),sn=Math.sin(-k.a),lx=dx*c-dy*sn,ly=dx*sn+dy*c;
  if(Math.abs(lx)<w/2&&Math.abs(ly)<h/2)return true
@@ -988,7 +1039,7 @@ function tag(p){
  }
  let name=p.name.toUpperCase();if(compact)name=name.slice(0,1);else if(s.players.length>5&&name.length>7)name=name.slice(0,6)+'…';c.font='bold 17px Head, sans-serif';let w=Math.max(compact?60:94,c.measureText(name).width+53);
  box(-w/2,y,w,34,6,'#081321eb',active?color:'#ffffff45');
- if(p.kind&&!compact){c.font='bold 11px UI, sans-serif';c.textAlign='center';c.lineWidth=3;c.strokeStyle='#081321';c.strokeText(kindNames[p.kind],0,y-5);c.fillStyle='#ffcb67';c.fillText(kindNames[p.kind],0,y-5)}
+ if(kindNames[p.kind]&&!compact){c.font='bold 11px UI, sans-serif';c.textAlign='center';c.lineWidth=3;c.strokeStyle='#081321';c.strokeText(kindNames[p.kind],0,y-5);c.fillStyle='#ffcb67';c.fillText(kindNames[p.kind],0,y-5)}
  c.textAlign='left';c.fillStyle=color;c.fillText(name,-w/2+9,y+19);c.textAlign='right';c.fillStyle='white';c.font='14px UI, sans-serif';c.fillText(p.hp,w/2-8,y+19);
  box(-w/2+8,y+24,w-16,4,2,'#ffffff32');box(-w/2+8,y+24,(w-16)*p.hp/100,4,2,color);
  if(p.shield)box(-w/2+8,y+31,(w-16)*p.shield/75,3,1,'#9dedff');
@@ -1009,10 +1060,19 @@ function eventFx(type,x,y,r,w){
  if(typeof track==='function')track(type,x,y,r,w);
  if(type==='direct'||type==='bounce')return;
  if(type==='brick'){
- let col={sand:'#d9a85f',stone:'#9a9ca6',wood:'#9a6a3c',glass:'#c9efff'}[w]||'#d9a85f';
- for(let i=0;i<9;i++)particles.push({x:x+(Math.random()-.5)*16,y:y+(Math.random()-.5)*16,vx:(Math.random()-.5)*260,vy:-80-Math.random()*240,size:3+Math.random()*5,col:i%3?col:'#00000055',t:0,d:.9+Math.random()*.6,chunk:true});
- for(let i=0;i<3;i++)particles.push({x,y,vx:(Math.random()-.5)*40,vy:-20-Math.random()*20,size:10+Math.random()*10,col:w==='glass'?'#e6f7ff':'#c9a77a',t:0,d:1.1,smoke:true});
+ let col={sand:'#d9a85f',stone:'#9a9ca6',wood:'#9a6a3c',glass:'#c9efff',ice:'#d8f4ff',metal:'#8e99aa'}[w]||'#d9a85f',clear=w==='glass'||w==='ice';
+ const R=Math.random;
+ if(w==='wood')for(let i=0;i<10;i++)particles.push({x:x+(R()-.5)*20,y:y+(R()-.5)*14,vx:(R()-.5)*320,vy:-120-R()*260,size:9+R()*9,col:i%3?col:'#6c4426',t:0,d:1+R()*.6,shard:true,a:R()*6,spin:(R()-.5)*24});
+ else if(clear)for(let i=0;i<14;i++)particles.push({x:x+(R()-.5)*16,y:y+(R()-.5)*16,vx:(R()-.5)*380,vy:-140-R()*280,size:4+R()*6,col:i%2?'#ffffff':col,t:0,d:.8+R()*.6,shard:true,a:R()*6,spin:(R()-.5)*30,glint:true});
+ else if(w==='metal')for(let i=0;i<12;i++)spark(x,y,30,i%2?'#ffe38a':'#ffffff');
+ else for(let i=0;i<10;i++)particles.push({x:x+(R()-.5)*16,y:y+(R()-.5)*16,vx:(R()-.5)*260,vy:-80-R()*240,size:3+R()*6,col:i%3?col:'#00000055',t:0,d:.9+R()*.6,chunk:true});
+ for(let i=0;i<(clear?1:3);i++)particles.push({x,y,vx:(R()-.5)*40,vy:-20-R()*20,size:10+R()*10,col:clear?'#f0fbff':w==='metal'?'#9aa3ae':'#c9a77a',t:0,d:1.1,smoke:true});
+ crash(w==='wood'?'crack':clear?'shatter':w==='metal'?'clang':'crunch');
  shake=Math.max(shake,2.5);return
+ }
+ if(type==='thud'){
+ const R=Math.random;for(let i=0;i<5;i++)particles.push({x:x+(R()-.5)*30,y,vx:(R()-.5)*90,vy:-15-R()*25,size:8+R()*10,col:'#c9a77a',t:0,d:.9+R()*.5,smoke:true});
+ shake=Math.max(shake,Math.min(5,r/7));crash('thud',r);return
  }
  if(type==='collapse'){shake=Math.max(shake,7);sound('boom',90);return}
  if(type==='chain'){shake=Math.max(shake,6);return}
@@ -1048,6 +1108,7 @@ function effects(dt){
  p.x+=p.vx*dt;p.y+=p.vy*dt;
  if(p.smoke)c.globalAlpha*=.62;else p.vy+=430*dt;
  if(p.chunk){c.fillStyle=p.col;c.fillRect(p.x-p.size/2,p.y-p.size/2,p.size,p.size*.7)}
+ else if(p.shard){p.a+=p.spin*dt;c.save();c.translate(p.x,p.y);c.rotate(p.a);c.fillStyle=p.col;if(p.glint)poly([-p.size/2,0,0,-p.size/3,p.size/2,p.size/4],p.col);else c.fillRect(-p.size/2,-1.3,p.size,2.6);c.restore()}
  else circle(p.x,p.y,p.size*(p.smoke?.5+q:1-q*.5),p.col)
  }
  }
@@ -1098,7 +1159,7 @@ function paint(delta){
  c.globalAlpha=1
  }
  }
- if(s.bodies)drawBodies();
+ if(s.bodies)drawBodies(delta);
  for(let p of s.players){tank(p);if(!p.hp&&Math.random()<delta*7)particles.push({x:p.x+(Math.random()-.5)*20,y:p.y-24,vx:s.wind*3+(Math.random()-.5)*12,vy:-30-Math.random()*25,size:7+Math.random()*9,col:'#2a2d38',t:0,d:1.6+Math.random(),smoke:true})}
  for(let z of trails){z.life-=delta;c.globalAlpha=Math.max(0,z.life*1.6);circle(z.x,z.y,1.4+z.life*4,'#fff4c6')}
  trails=trails.filter(z=>z.life>0);c.globalAlpha=1;
@@ -1177,24 +1238,32 @@ function kindMark(k){
 }
 const kindNames={armored:'ARMORED',shielded:'SHIELDED',burrower:'BURROWER',medic:'MEDIC',scout:'SCOUT',boss:'BOSS'};
 // Physics pieces: drawn rotated, with material shading and cracks as they take damage.
-const matCols={wood:['#c99460','#a06e40','#6c4426'],sand:['#f0c47e','#d6a058','#a87a40'],stone:['#c3c6cf','#969aa5','#62656f'],glass:['#e9faffd0','#b4e5f8b0','#7fbcd8']};
-function drawBodies(){
+const matCols={wood:['#c99460','#a06e40','#6c4426'],sand:['#f0c47e','#d6a058','#a87a40'],stone:['#c3c6cf','#969aa5','#62656f'],glass:['#e9faffd0','#b4e5f8b0','#7fbcd8'],ice:['#f2fcffe0','#c4ecfbd0','#78bfdd'],metal:['#dfe5ee','#9ba7b8','#525c6c']};
+// Pieces flash and jolt for a moment when they take a hit.
+const jolt=new Map();
+function drawBodies(delta){
  for(const k of s.bodies){
  if(k.pc==='tank')continue;
- const [w,h]=Physics.pieces[k.pc];
- c.save();c.translate(k.x,k.y);c.rotate(k.a);
+ const [w,h]=Physics.size(k);
+ let j=jolt.get(k.id);if(!j||k.hp>j.hp){j={hp:k.hp,t:0};jolt.set(k.id,j)}else if(k.hp<j.hp){j.hp=k.hp;j.t=.22}
+ j.t=Math.max(0,j.t-delta);const jx=j.t?Math.sin(j.t*90)*j.t*9:0;
+ c.save();c.translate(k.x+jx,k.y);c.rotate(k.a);
  if(k.pc==='barrel'){box(-w/2,-h/2,w,h,5,'#2b1a12');box(-w/2+1.5,-h/2+1.5,w-3,h-3,4,'#c4382c');box(-w/2+1.5,-3,w-3,6,0,'#f2c13a');box(-w/2+4,-h/2+2,4,h-4,1,'#ffffff33')}
  else if(k.pc==='tnt'){box(-w/2,-h/2,w,h,2,'#3a2414');box(-w/2+1.5,-h/2+1.5,w-3,h-3,1,'#b0743e');line(-w/2+2,-h/2+2,w/2-2,h/2-2,'#6c4426',1.5);c.font='bold 9px UI, sans-serif';c.textAlign='center';c.fillStyle='#e23d3d';c.fillText('TNT',0,4)}
  else if(k.pc==='boulder'||k.pc==='ball'){circle(0,0,w/2,'#5f5a56');circle(-w*.12,-w*.12,w*.38,'#7d7772');circle(-w*.2,-w*.22,w*.14,'#a39d97');if(k.pin){line(-w*.3,w/2,w*.3,w/2,'#3b2a1f',4)}}
- else if(k.pc==='tri'){const [hi,mid,lo]=matCols[k.m];poly([-w/2,h/2,w/2,h/2,0,-h/2],mid,lo,1.5);poly([-w/2+5,h/2-3,0,-h/2+5,-4,h/2-3],hi)}
+ else if(k.pc==='tri'||k.pc==='roof'){const [hi,mid,lo]=matCols[k.m];poly([-w/2,h/2,w/2,h/2,0,-h/2],mid,lo,1.5);poly([-w/2+5,h/2-3,0,-h/2+5,-4,h/2-3],hi);
+ if(k.pc==='roof'){c.strokeStyle=lo;c.lineWidth=1.2;for(let i=1;i<4;i++){let y=h/2-i*h/4,x=w/2*(1-(h/2-y)/h);c.beginPath();c.moveTo(-x+3,y);c.lineTo(x-3,y);c.stroke()}}}
  else{
  const [hi,mid,lo]=matCols[k.m];
  c.fillStyle=lo;c.fillRect(-w/2,-h/2,w,h);c.fillStyle=mid;c.fillRect(-w/2+1,-h/2+1,w-2,h-2);c.fillStyle=hi;c.fillRect(-w/2+1,-h/2+1,w-2,Math.min(3,h/4));
  if(k.m==='wood'){c.strokeStyle=lo;c.lineWidth=1;if(w>h)for(let y=-h/2+4;y<h/2-1;y+=4){c.beginPath();c.moveTo(-w/2+3,y);c.lineTo(w/2-3,y);c.stroke()}else for(let x=-w/2+4;x<w/2-1;x+=4){c.beginPath();c.moveTo(x,-h/2+3);c.lineTo(x,h/2-3);c.stroke()}}
  else if(k.m==='stone'||k.m==='sand'){c.fillStyle=lo+'55';for(let i=0;i<Math.max(1,w*h/500);i++)c.fillRect(-w/2+((i*13)%Math.max(4,w-6))+2,-h/2+((i*7)%Math.max(4,h-4))+2,3,2)}
  if(k.pc==='obelisk'){poly([-w/2,-h/2,w/2,-h/2,0,-h/2-16],'#f2c13a');for(let y=-h/2+16;y<h/2-10;y+=18)box(-4,y,8,6,1,'#5e5148')}
- if(k.m==='glass'){c.strokeStyle='#ffffffaa';c.lineWidth=1.2;c.beginPath();c.moveTo(-w/2+3,h/2-3);c.lineTo(w/2-3,-h/2+3);c.stroke()}
- const full=Physics.mats[k.m].hp;
+ if(k.m==='metal'){c.fillStyle=lo;for(const [a,b] of [[-1,-1],[1,-1],[-1,1],[1,1]])if(w>8&&h>8)c.fillRect(a*(w/2-4)-1,b*(h/2-4)-1,2.5,2.5)}
+ if(k.m==='ice'){c.fillStyle='#ffffff88';c.fillRect(-w/2+3,-h/2+3,Math.max(2,w*.18),Math.max(2,h-6))}
+ if(k.m==='glass'||k.m==='ice'){c.strokeStyle='#ffffffaa';c.lineWidth=1.2;c.beginPath();c.moveTo(-w/2+3,h/2-3);c.lineTo(w/2-3,-h/2+3);c.stroke()}
+ if(j.t){c.globalAlpha=j.t*3;c.fillStyle='#fff6e0';c.fillRect(-w/2,-h/2,w,h);c.globalAlpha=1}
+ const full=Physics.mats[k.m].hp*(k.frag?.45:1);
  if(k.hp<full*.65){c.strokeStyle='#241812';c.lineWidth=1.4;c.beginPath();c.moveTo(-w*.25,-h/2);c.lineTo(-w*.05,0);c.lineTo(-w*.2,h/2);if(k.hp<full*.35){c.moveTo(-w*.05,0);c.lineTo(w*.3,h*.2)}c.stroke()}
  }
  c.restore()
@@ -1509,6 +1578,18 @@ function sound(type,size=50){
  else if(type==='lose')[392,330,262].forEach((f,i)=>tone(f,.4,'triangle',.1,i*.16));
  else if(type==='medal'){[784,988,1175,1568].forEach((f,i)=>tone(f,.22,'sine',.09,i*.07));tone(2093,.5,'sine',.05,.3)}
  else if(type==='star')tone(1200+size*240,.25,'triangle',.1,0,1800+size*240)
+ }catch{}
+}
+// Structure sounds, thinned out so a big collapse sounds busy rather than deafening.
+const crashLast={};
+function crash(type,size=10){
+ if(!ac||muted||run.mode==='attract')return;let now=ac.currentTime;if(now-(crashLast[type]||0)<.07)return;crashLast[type]=now;
+ try{
+ if(type==='crack'){noise(.09,.22,0,.25);tone(190+Math.random()*80,.07,'square',.035,0,90)}
+ else if(type==='shatter'){noise(.14,.12,0,.05);for(let i=0;i<3;i++)tone(2200+Math.random()*2200,.12,'sine',.03,i*.03,1800)}
+ else if(type==='clang'){tone(420+Math.random()*120,.45,'triangle',.06,0,380);tone(910,.3,'sine',.03,0,850)}
+ else if(type==='crunch')noise(.22,.28,0,.72);
+ else if(type==='thud'){tone(78,.24,'sine',clamp(size/90,.08,.3),0,42);noise(.14,.16,0,.93)}
  }catch{}
 }
 function toggleAudio(){muted=!muted;$('sound').innerHTML=icon(muted?'mute':'sound');unlock();sound('click')}
@@ -2089,68 +2170,68 @@ const designs=[
  {tip:'Towers on both sides. Hit the barrels at their feet, or dive onto the planks.',spots:[.48,.14,.86],forts:[{foe:0,tpl:'tower'},{foe:1,tpl:'stilts'}],props:[{t:'barrel',foe:0,dx:0},{t:'barrel',foe:1,dx:-58},{t:'barrel',foe:1,dx:58}]},
  {tip:'The Pharaoh hides in a stone tomb. Blow the TNT to crack it open, then hit him directly: direct hits find his weak spot.',kinds:['boss'],forts:[{foe:0,tpl:'tomb'}],props:[{t:'tnt',foe:0,dx:-112},{t:'tnt',foe:0,dx:112},{t:'barrel',foe:0,dx:-140}]},
  // Wild West · TNT, boulders and fast scouts
- {tip:'TNT crates hit harder than barrels. A stack of them sits right beside the bandit.',props:[{t:'tnt',foe:0,dx:-50},{t:'tnt',foe:0,dx:-50,yb:26},{t:'barrel',foe:0,dx:50}]},
+ {forts:[{foe:0,tpl:'watertower'}],tip:'The bandit sits on a water tower. Knock out a leg and down he comes. TNT crates hit harder than barrels. A stack of them sits right beside the bandit.',props:[{t:'tnt',foe:0,dx:-50},{t:'tnt',foe:0,dx:-50,yb:26},{t:'barrel',foe:0,dx:50}]},
  {tip:'Scouts drive to a new spot every turn. Boulders above the canyon roll wherever they go.',kinds:['scout'],props:[{t:'boulder',foe:0},{t:'boulder',x:.55}]},
- {tip:'Dive over the rock spire. Barrels ring the water tower.',features:[{type:'wall',x:.42,w:90,h:170}],props:[{t:'barrel',x:.77},{t:'barrel',x:.83},{t:'tnt',x:.88}]},
- {tip:'Two outlaws with a line of TNT between them. One spark sets off the lot.',props:[{t:'tnt',foe:0,dx:46},{t:'barrel',foe:0,dx:78},{t:'tnt',foe:1,dx:-46}]},
- {tip:'Survive four turns. Boulders sit on the mesa above both of them.',kinds:['scout'],props:[{t:'boulder',foe:0},{t:'boulder',foe:1}],features:[{type:'shelf',x:.58,w:150,y:380}]},
- {tip:'Eight shells across the canyon. A TNT crate sits right beside the target.',features:[{type:'pit',x:.45,w:260,d:150}],props:[{t:'tnt',foe:0,dx:-44}]},
+ {forts:[{foe:0,tpl:'saloon'}],tip:'The saloon roof falls on whoever is inside. A TNT crate leans on the wall. Dive over the rock spire. Barrels ring the water tower.',features:[{type:'wall',x:.42,w:90,h:170}],props:[{t:'barrel',x:.77},{t:'barrel',x:.83},{t:'tnt',x:.88}]},
+ {forts:[{foe:0,tpl:'scaffold'}],tip:'Two storeys of scaffolding with TNT on the first floor: one good hit and the top tank drops. Two outlaws with a line of TNT between them. One spark sets off the lot.',props:[{t:'tnt',foe:0,dx:46},{t:'barrel',foe:0,dx:78},{t:'tnt',foe:1,dx:-46}]},
+ {forts:[{foe:1,tpl:'watertower'}],tip:'Survive four turns. Boulders sit on the mesa above both of them.',kinds:['scout'],props:[{t:'boulder',foe:0},{t:'boulder',foe:1}],features:[{type:'shelf',x:.58,w:150,y:380}]},
+ {forts:[{foe:0,tpl:'scaffold'}],tip:'Eight shells across the canyon. A TNT crate sits right beside the target.',features:[{type:'pit',x:.45,w:260,d:150}],props:[{t:'tnt',foe:0,dx:-44}]},
  {tip:'Two scouts, one on each side. Barrels everywhere: wherever they stop, something is close.',kinds:['scout','scout'],props:[{t:'barrel',x:.2},{t:'barrel',x:.3},{t:'barrel',x:.7},{t:'barrel',x:.8}]},
- {tip:'The Outlaw only flinches at direct hits. His TNT stockpile does not care.',kinds:['boss'],props:[{t:'tnt',foe:0,dx:-48},{t:'tnt',foe:0,dx:-48,yb:26},{t:'tnt',foe:0,dx:48},{t:'boulder',foe:0}]},
+ {forts:[{foe:0,tpl:'saloon'}],tip:'The Outlaw only flinches at direct hits. His TNT stockpile does not care.',kinds:['boss'],props:[{t:'tnt',foe:0,dx:-48},{t:'tnt',foe:0,dx:-48,yb:26},{t:'tnt',foe:0,dx:48},{t:'boulder',foe:0}]},
  // The Great Wall · walls and shielded tanks
- {tip:'The Wall stands in the way. Lob high or dive. Fireworks sit beside the gunner.',features:[{type:'wall',x:.5,w:110,h:170}],props:[{t:'barrel',foe:0,dx:-44},{t:'barrel',foe:0,dx:44}]},
- {tip:'Shielded tanks recharge their shield after any turn you fail to hit them. Fireworks break shields fast.',kinds:['shielded'],props:[{t:'tnt',foe:0,dx:-46}]},
- {tip:'Fireworks stores surround the pagoda. One spark is enough.',props:[{t:'barrel',x:.75},{t:'tnt',x:.84},{t:'barrel',x:.9}]},
- {tip:'A shielded tank and a gunner behind the wall, with fireworks between them.',kinds:['shielded'],features:[{type:'wall',x:.45,w:100,h:140}],props:[{t:'tnt',foe:0,dx:50},{t:'barrel',foe:1,dx:-50}]},
- {tip:'Survive four turns against a shielded tank and its escort. Their fireworks are your friend.',kinds:['shielded'],props:[{t:'barrel',foe:0,dx:46},{t:'barrel',foe:1,dx:-46}]},
- {tip:'Two walls, eight shells. A TNT crate sits behind the target.',features:[{type:'wall',x:.33,w:90,h:130},{type:'wall',x:.6,w:90,h:150}],props:[{t:'tnt',foe:0,dx:40}]},
- {tip:'Surrounded. Each enemy sits beside a fireworks store.',props:[{t:'tnt',foe:0,dx:46},{t:'tnt',foe:1,dx:-46}]},
- {tip:'The Dragon is a boss: direct hits only. Its fireworks magazine is not so picky.',kinds:['boss'],features:[{type:'wall',x:.5,w:120,h:160}],props:[{t:'tnt',foe:0,dx:-48},{t:'barrel',foe:0,dx:-76},{t:'tnt',foe:0,dx:48}]},
+ {forts:[{foe:0,tpl:'pagoda'}],tip:'Pagodas sit on stone feet. Break a foot and the whole roof comes down on the tank inside. The Wall stands in the way. Lob high or dive. Fireworks sit beside the gunner.',features:[{type:'wall',x:.5,w:110,h:170}],props:[{t:'barrel',foe:0,dx:-44},{t:'barrel',foe:0,dx:44}]},
+ {forts:[{foe:0,tpl:'gate'}],tip:'Gatehouses carry fireworks on the roof. Light them and the gate caves in. Shielded tanks recharge their shield after any turn you fail to hit them. Fireworks break shields fast.',kinds:['shielded'],props:[{t:'tnt',foe:0,dx:-46}]},
+ {forts:[{foe:0,tpl:'pagoda'}],tip:'Fireworks stores surround the pagoda. One spark is enough.',props:[{t:'barrel',x:.75},{t:'tnt',x:.84},{t:'barrel',x:.9}]},
+ {forts:[{foe:1,tpl:'stilts'}],tip:'A shielded tank and a gunner behind the wall, with fireworks between them.',kinds:['shielded'],features:[{type:'wall',x:.45,w:100,h:140}],props:[{t:'tnt',foe:0,dx:50},{t:'barrel',foe:1,dx:-50}]},
+ {forts:[{foe:0,tpl:'gate'},{foe:1,tpl:'pagoda'}],tip:'Survive four turns against a shielded tank and its escort. Their fireworks are your friend.',kinds:['shielded'],props:[{t:'barrel',foe:0,dx:46},{t:'barrel',foe:1,dx:-46}]},
+ {forts:[{foe:0,tpl:'pagoda'}],tip:'Two walls, eight shells. A TNT crate sits behind the target.',features:[{type:'wall',x:.33,w:90,h:130},{type:'wall',x:.6,w:90,h:150}],props:[{t:'tnt',foe:0,dx:40}]},
+ {forts:[{foe:0,tpl:'gate'},{foe:1,tpl:'pagoda'}],tip:'Surrounded. Each enemy sits beside a fireworks store.',props:[{t:'tnt',foe:0,dx:46},{t:'tnt',foe:1,dx:-46}]},
+ {forts:[{foe:0,tpl:'pagoda'}],tip:'The Dragon is a boss: direct hits only. Its fireworks magazine is not so picky.',kinds:['boss'],features:[{type:'wall',x:.5,w:120,h:160}],props:[{t:'tnt',foe:0,dx:-48},{t:'barrel',foe:0,dx:-76},{t:'tnt',foe:0,dx:48}]},
  // Alps · boulders, crevasses and armor
- {tip:'Boulders sit on the slopes above the enemy. Hit them and the mountain does the work.',props:[{t:'boulder',foe:0},{t:'boulder',x:.56}]},
- {tip:'Armored tanks shrug off hits from above. Hit them side-on, or drop a boulder on them.',kinds:['armored'],props:[{t:'boulder',foe:0}]},
- {tip:'A boulder sits above the watchtower, another above the guard.',props:[{t:'boulder',x:.7},{t:'boulder',foe:0}]},
- {tip:'Two tanks either side of a crevasse, each with a boulder above it.',kinds:['armored'],features:[{type:'pit',x:.5,w:200,d:170}],props:[{t:'boulder',foe:0},{t:'boulder',foe:1}]},
- {tip:'Survive four turns against two armored tanks. Roll boulders onto them.',kinds:['armored','armored'],props:[{t:'boulder',foe:0},{t:'boulder',foe:1}]},
- {tip:'Eight shells against armor. A powder keg sits at its side.',kinds:['armored'],props:[{t:'tnt',foe:0,dx:-44}]},
- {tip:'Enemies on both sides with boulders above each of them.',props:[{t:'boulder',foe:0},{t:'boulder',foe:1},{t:'barrel',foe:0,dx:44}]},
- {tip:'Avalanche is an armored boss. Roll the boulders onto him, then go for direct hits.',kinds:['boss','armored'],props:[{t:'boulder',foe:0},{t:'boulder',foe:1},{t:'tnt',foe:0,dx:-50}]},
+ {forts:[{foe:0,tpl:'lift'}],tip:'The ski lift stands on thin metal poles under a wooden deck. Break the deck and the tank falls far. Boulders sit on the slopes above the enemy. Hit them and the mountain does the work.',props:[{t:'boulder',foe:0},{t:'boulder',x:.56}]},
+ {forts:[{foe:0,tpl:'chalet'}],tip:'Chalets have heavy roofs. Collapse the walls and the roof does the rest. Armored tanks shrug off hits from above. Hit them side-on, or drop a boulder on them.',kinds:['armored'],props:[{t:'boulder',foe:0}]},
+ {forts:[{foe:0,tpl:'lift'}],tip:'A boulder sits above the watchtower, another above the guard.',props:[{t:'boulder',x:.7},{t:'boulder',foe:0}]},
+ {forts:[{foe:0,tpl:'scaffold'}],tip:'Two tanks either side of a crevasse, each with a boulder above it.',kinds:['armored'],features:[{type:'pit',x:.5,w:200,d:170}],props:[{t:'boulder',foe:0},{t:'boulder',foe:1}]},
+ {forts:[{foe:0,tpl:'lift'},{foe:1,tpl:'chalet'}],tip:'Survive four turns against two armored tanks. Roll boulders onto them.',kinds:['armored','armored'],props:[{t:'boulder',foe:0},{t:'boulder',foe:1}]},
+ {forts:[{foe:0,tpl:'lift'}],tip:'Eight shells against armor. A powder keg sits at its side.',kinds:['armored'],props:[{t:'tnt',foe:0,dx:-44}]},
+ {forts:[{foe:0,tpl:'chalet'},{foe:1,tpl:'lift'}],tip:'Enemies on both sides with boulders above each of them.',props:[{t:'boulder',foe:0},{t:'boulder',foe:1},{t:'barrel',foe:0,dx:44}]},
+ {forts:[{foe:0,tpl:'chalet'}],tip:'Avalanche is an armored boss. Roll the boulders onto him, then go for direct hits.',kinds:['boss','armored'],props:[{t:'boulder',foe:0},{t:'boulder',foe:1},{t:'tnt',foe:0,dx:-50}]},
  // Lost Temple · burrowers and temple terraces
  {tip:'Burrowers dig in after they fire. Digger and Seismic reach them, and so does a powder keg.',kinds:['burrower'],props:[{t:'tnt',foe:0,dx:-42}]},
- {tip:'The gunner sits high on a temple terrace beside old powder kegs.',features:[{type:'shelf',x:.8,w:220,y:360}],props:[{t:'barrel',foe:0,dx:-50},{t:'barrel',foe:0,dx:50}]},
- {tip:'Powder kegs lie around the stela.',props:[{t:'tnt',x:.76},{t:'barrel',x:.84},{t:'barrel',x:.7}]},
+ {forts:[{foe:0,tpl:'temple'}],tip:'Temple steps crumble block by block. The jade on the corners shatters first. The gunner sits high on a temple terrace beside old powder kegs.',features:[{type:'shelf',x:.8,w:220,y:360}],props:[{t:'barrel',foe:0,dx:-50},{t:'barrel',foe:0,dx:50}]},
+ {forts:[{foe:0,tpl:'altar'}],tip:'Stone altars carry heavy sandstone. Topple the columns to crush the tank beneath. Powder kegs lie around the stela.',props:[{t:'tnt',x:.76},{t:'barrel',x:.84},{t:'barrel',x:.7}]},
  {tip:'Two burrowers in the ruins, with kegs between them. Hit them on their turn, before they dig in again.',kinds:['burrower','burrower'],props:[{t:'tnt',foe:0,dx:50},{t:'barrel',foe:1,dx:-50}]},
- {tip:'Survive four turns. One enemy burrows, the other sits on a terrace with a boulder above it.',kinds:['burrower'],features:[{type:'shelf',x:.86,w:200,y:370}],props:[{t:'boulder',foe:1},{t:'barrel',foe:0,dx:48}]},
- {tip:'Eight shells across the cenote. A keg sits right beside the target.',features:[{type:'pit',x:.48,w:240,d:180}],props:[{t:'tnt',foe:0,dx:-46}]},
- {tip:'A burrower on one side, a gunner beside two powder kegs on the other.',kinds:['burrower'],props:[{t:'tnt',foe:1,dx:-46},{t:'barrel',foe:1,dx:46},{t:'barrel',foe:0,dx:46}]},
- {tip:'The Serpent is a boss guarded by a burrower. Their kegs are stacked between them.',kinds:['boss','burrower'],props:[{t:'tnt',foe:0,dx:-50},{t:'tnt',foe:0,dx:-50,yb:26},{t:'barrel',foe:1,dx:48}]},
+ {forts:[{foe:1,tpl:'temple'}],tip:'Survive four turns. One enemy burrows, the other sits on a terrace with a boulder above it.',kinds:['burrower'],features:[{type:'shelf',x:.86,w:200,y:370}],props:[{t:'boulder',foe:1},{t:'barrel',foe:0,dx:48}]},
+ {forts:[{foe:0,tpl:'altar'}],tip:'Eight shells across the cenote. A keg sits right beside the target.',features:[{type:'pit',x:.48,w:240,d:180}],props:[{t:'tnt',foe:0,dx:-46}]},
+ {forts:[{foe:1,tpl:'temple'}],tip:'A burrower on one side, a gunner beside two powder kegs on the other.',kinds:['burrower'],props:[{t:'tnt',foe:1,dx:-46},{t:'barrel',foe:1,dx:46},{t:'barrel',foe:0,dx:46}]},
+ {forts:[{foe:0,tpl:'temple'}],tip:'The Serpent is a boss guarded by a burrower. Their kegs are stacked between them.',kinds:['boss','burrower'],props:[{t:'tnt',foe:0,dx:-50},{t:'tnt',foe:0,dx:-50,yb:26},{t:'barrel',foe:1,dx:48}]},
  // Arctic · medics, fuel drums and ice ridges
- {tip:'Fuel drums still explode in the cold. Two stand beside the shielded tank.',kinds:['shielded'],props:[{t:'barrel',foe:0,dx:-44},{t:'barrel',foe:0,dx:44}]},
- {tip:'An ice ridge blocks low shots. A fuel depot sits behind the enemy.',features:[{type:'wall',x:.5,w:120,h:150}],props:[{t:'tnt',foe:0,dx:46}]},
- {tip:'The radio mast stands beside a fuel depot.',props:[{t:'tnt',x:.765},{t:'barrel',x:.83}]},
- {tip:'Medics repair their friends every turn. Take the medic out first: its fuel drum helps.',kinds:['medic'],props:[{t:'tnt',foe:0,dx:-46},{t:'barrel',foe:1,dx:46}]},
- {tip:'Survive four turns. The medic keeps the armored tank alive, unless the drums go up.',kinds:['medic','armored'],props:[{t:'barrel',foe:0,dx:46},{t:'barrel',foe:1,dx:-46}]},
- {tip:'Eight shells across a hole in the ice. A drum stands at the target.',features:[{type:'pit',x:.5,w:220,d:160}],props:[{t:'barrel',foe:0,dx:-42},{t:'barrel',foe:0,dx:42}]},
- {tip:'Surrounded: a medic on one side, a shielded tank on the other, both beside fuel.',kinds:['medic','shielded'],props:[{t:'tnt',foe:0,dx:46},{t:'tnt',foe:1,dx:-46}]},
- {tip:'Kill the medic first, or the Blizzard keeps healing. The depot sits between them.',kinds:['boss','medic'],props:[{t:'tnt',foe:1,dx:-50},{t:'barrel',foe:1,dx:-80},{t:'tnt',foe:0,dx:-48}]},
+ {forts:[{foe:0,tpl:'icefort'}],tip:'Ice forts are slippery and shatter easily, but they fall hard. Fuel drums still explode in the cold. Two stand beside the shielded tank.',kinds:['shielded'],props:[{t:'barrel',foe:0,dx:-44},{t:'barrel',foe:0,dx:44}]},
+ {forts:[{foe:0,tpl:'mast'}],tip:'The radio mast has a wooden deck high up. Break it and the tank falls. An ice ridge blocks low shots. A fuel depot sits behind the enemy.',features:[{type:'wall',x:.5,w:120,h:150}],props:[{t:'tnt',foe:0,dx:46}]},
+ {forts:[{foe:0,tpl:'mast'},{foe:1,tpl:'icefort'}],tip:'The radio mast stands beside a fuel depot.',props:[{t:'tnt',x:.765},{t:'barrel',x:.83}]},
+ {forts:[{foe:0,tpl:'icefort'}],tip:'Medics repair their friends every turn. Take the medic out first: its fuel drum helps.',kinds:['medic'],props:[{t:'tnt',foe:0,dx:-46},{t:'barrel',foe:1,dx:46}]},
+ {forts:[{foe:0,tpl:'mast'},{foe:1,tpl:'icefort'}],tip:'Survive four turns. The medic keeps the armored tank alive, unless the drums go up.',kinds:['medic','armored'],props:[{t:'barrel',foe:0,dx:46},{t:'barrel',foe:1,dx:-46}]},
+ {forts:[{foe:0,tpl:'icefort'}],tip:'Eight shells across a hole in the ice. A drum stands at the target.',features:[{type:'pit',x:.5,w:220,d:160}],props:[{t:'barrel',foe:0,dx:-42},{t:'barrel',foe:0,dx:42}]},
+ {forts:[{foe:0,tpl:'mast'},{foe:1,tpl:'icefort'}],tip:'Surrounded: a medic on one side, a shielded tank on the other, both beside fuel.',kinds:['medic','shielded'],props:[{t:'tnt',foe:0,dx:46},{t:'tnt',foe:1,dx:-46}]},
+ {forts:[{foe:0,tpl:'icefort'},{foe:1,tpl:'mast'}],tip:'Kill the medic first, or the Blizzard keeps healing. The depot sits between them.',kinds:['boss','medic'],props:[{t:'tnt',foe:1,dx:-50},{t:'barrel',foe:1,dx:-80},{t:'tnt',foe:0,dx:-48}]},
  // Ring of Fire · everything at once, under an erupting volcano
  {tip:'A scout darts around the slopes. Amphorae of oil and a boulder wait above.',kinds:['scout'],props:[{t:'barrel',x:.7},{t:'barrel',x:.78},{t:'boulder',foe:0}]},
- {tip:'An armored tank on the far slope. Drop the boulder on it, or hit side-on.',kinds:['armored'],props:[{t:'boulder',foe:0},{t:'barrel',foe:0,dx:44}]},
- {tip:'A shielded tank guards the temple. Oil stores stand between them.',kinds:['shielded'],props:[{t:'tnt',x:.7},{t:'barrel',foe:0,dx:44}]},
- {tip:'A medic keeps an armored tank going. Medic first, with help from the oil.',kinds:['medic','armored'],props:[{t:'tnt',foe:0,dx:46},{t:'boulder',foe:1}]},
+ {forts:[{foe:0,tpl:'villa'}],tip:'Roman villas have sandstone roofs and oil amphorae by the walls. An armored tank on the far slope. Drop the boulder on it, or hit side-on.',kinds:['armored'],props:[{t:'boulder',foe:0},{t:'barrel',foe:0,dx:44}]},
+ {forts:[{foe:0,tpl:'colonnade'},{foe:1,tpl:'villa'}],tip:'Tall marble columns hold a tank high up. Topple one and the whole colonnade goes. A shielded tank guards the temple. Oil stores stand between them.',kinds:['shielded'],props:[{t:'tnt',x:.7},{t:'barrel',foe:0,dx:44}]},
+ {forts:[{foe:0,tpl:'stilts'}],tip:'A medic keeps an armored tank going. Medic first, with help from the oil.',kinds:['medic','armored'],props:[{t:'tnt',foe:0,dx:46},{t:'boulder',foe:1}]},
  {tip:'Survive four turns against a scout and a burrower while the volcano erupts.',kinds:['scout','burrower'],props:[{t:'barrel',x:.6},{t:'barrel',x:.75},{t:'tnt',foe:1,dx:46}]},
- {tip:'Eight shells. The oil store beside the enemy is your best friend.',props:[{t:'tnt',foe:0,dx:-44},{t:'tnt',foe:0,dx:-44,yb:26}]},
- {tip:'Three enemies: a medic, an armored tank and a scout. Oil and boulders everywhere.',kinds:['medic','armored','scout'],props:[{t:'tnt',foe:0,dx:46},{t:'boulder',foe:1},{t:'barrel',foe:2,dx:-46}]},
- {tip:'Vulcan is a boss with a shielded guard. Break the shield, then hit Vulcan directly.',kinds:['boss','shielded'],props:[{t:'tnt',foe:0,dx:-48},{t:'boulder',foe:0},{t:'tnt',foe:1,dx:46}]},
+ {forts:[{foe:0,tpl:'colonnade'}],tip:'Eight shells. The oil store beside the enemy is your best friend.',props:[{t:'tnt',foe:0,dx:-44},{t:'tnt',foe:0,dx:-44,yb:26}]},
+ {forts:[{foe:0,tpl:'villa'},{foe:1,tpl:'colonnade'}],tip:'Three enemies: a medic, an armored tank and a scout. Oil and boulders everywhere.',kinds:['medic','armored','scout'],props:[{t:'tnt',foe:0,dx:46},{t:'boulder',foe:1},{t:'barrel',foe:2,dx:-46}]},
+ {forts:[{foe:0,tpl:'villa'},{foe:1,tpl:'colonnade'}],tip:'Vulcan is a boss with a shielded guard. Break the shield, then hit Vulcan directly.',kinds:['boss','shielded'],props:[{t:'tnt',foe:0,dx:-48},{t:'boulder',foe:0},{t:'tnt',foe:1,dx:46}]},
  // Sea of Tranquility · low gravity, craters and every enemy type
  {tip:'Low gravity: shells fly much farther. Start with less power than you think. Fuel cells sit by the scout.',kinds:['scout'],props:[{t:'barrel',foe:0,dx:-46},{t:'barrel',foe:0,dx:46}]},
- {tip:'A shielded tank on the far side of a crater, beside a fuel cell.',kinds:['shielded'],features:[{type:'pit',x:.5,w:240,d:120}],props:[{t:'tnt',foe:0,dx:-46}]},
- {tip:'An armored tank guards the relay dish. A moon rock sits above it.',kinds:['armored'],props:[{t:'boulder',foe:0},{t:'tnt',x:.77}]},
- {tip:'A burrower and a medic. Hit the burrower on its turn, the medic any time.',kinds:['burrower','medic'],props:[{t:'tnt',foe:1,dx:-46},{t:'barrel',foe:0,dx:46}]},
- {tip:'Survive four turns along Hadley Rille. Moon rocks above both enemies.',kinds:['scout','armored'],features:[{type:'pit',x:.45,w:180,d:150}],props:[{t:'boulder',foe:0},{t:'boulder',foe:1}]},
- {tip:'Eight shells against armor in low gravity. A fuel cell sits at its side.',kinds:['armored'],props:[{t:'tnt',foe:0,dx:-44}]},
- {tip:'Shielded, medic and burrower: the full set, each beside a fuel cell.',kinds:['shielded','medic','burrower'],props:[{t:'barrel',foe:0,dx:44},{t:'tnt',foe:1,dx:-46},{t:'barrel',foe:2,dx:46}]},
- {tip:'Selene is the final boss, with a medic and a shielded guard. Everything you have learned, at once.',kinds:['boss','medic','shielded'],props:[{t:'tnt',foe:0,dx:-48},{t:'tnt',foe:1,dx:-48},{t:'boulder',foe:2}]}
+ {forts:[{foe:0,tpl:'base'}],tip:'The moon base has glass windows and steel walls. Glass breaks; steel barely dents. A shielded tank on the far side of a crater, beside a fuel cell.',kinds:['shielded'],features:[{type:'pit',x:.5,w:240,d:120}],props:[{t:'tnt',foe:0,dx:-46}]},
+ {forts:[{foe:0,tpl:'lander'},{foe:1,tpl:'base'}],tip:'The lander stands on steel legs with a fuel crate underneath. One spark sends it all flying. An armored tank guards the relay dish. A moon rock sits above it.',kinds:['armored'],props:[{t:'boulder',foe:0},{t:'tnt',x:.77}]},
+ {forts:[{foe:1,tpl:'lander'}],tip:'A burrower and a medic. Hit the burrower on its turn, the medic any time.',kinds:['burrower','medic'],props:[{t:'tnt',foe:1,dx:-46},{t:'barrel',foe:0,dx:46}]},
+ {forts:[{foe:1,tpl:'base'}],tip:'Survive four turns along Hadley Rille. Moon rocks above both enemies.',kinds:['scout','armored'],features:[{type:'pit',x:.45,w:180,d:150}],props:[{t:'boulder',foe:0},{t:'boulder',foe:1}]},
+ {forts:[{foe:0,tpl:'lander'}],tip:'Eight shells against armor in low gravity. A fuel cell sits at its side.',kinds:['armored'],props:[{t:'tnt',foe:0,dx:-44}]},
+ {forts:[{foe:0,tpl:'base'},{foe:1,tpl:'lander'}],tip:'Shielded, medic and burrower: the full set, each beside a fuel cell.',kinds:['shielded','medic','burrower'],props:[{t:'barrel',foe:0,dx:44},{t:'tnt',foe:1,dx:-46},{t:'barrel',foe:2,dx:46}]},
+ {forts:[{foe:0,tpl:'base'},{foe:1,tpl:'lander'},{foe:2,tpl:'base'}],tip:'Selene is the final boss, with a medic and a shielded guard. Everything you have learned, at once.',kinds:['boss','medic','shielded'],props:[{t:'tnt',foe:0,dx:-48},{t:'tnt',foe:1,dx:-48},{t:'boulder',foe:2}]}
 ];
 // ---- Level generation -----------------------------------------------------------
 // Each chapter mixes four kinds of goal. Landmarks and hazards give every world its own character.
