@@ -208,7 +208,7 @@ dialog.big{width:min(1060px,96vw)}
 <button id="fire" onclick="fire()"></button>
 </div></main>
 <dialog id="modal"><div id="body"></div></dialog>
-<script>globalThis.SALVO_BUILD="24 Dec 2026, 10:04 · af051e"</script><script>
+<script>globalThis.SALVO_BUILD="24 Dec 2026, 10:24 · a6ceb1"</script><script>
 (function(global,factory){typeof exports==="object"&&typeof module!=="undefined"?factory(exports):typeof define==="function"&&define.amd?define(["exports"],factory):(global=typeof globalThis!=="undefined"?globalThis:global||self,factory(global.planck={}))})(this,(function(exports2){"use strict";
 /**
  * Planck.js v1.4.2
@@ -413,7 +413,8 @@ function setupWorld(s){
  s.bodies=[];s.flat=[];s.nextId=0;
  const add=(pc,m,x,yb,extra={})=>{const [w,h]=Physics.pieces[pc];s.bodies.push({id:s.nextId++,pc,m,x,y:ground(s,clamp(round(x),0,W))-yb-h/2,a:0,hp:Physics.mats[m].hp,...extra})};
  for(const f of cfg.forts||[]){
- const p=s.players[f.owner],base=s.land[p.x];let tpl=f.tpl;
+ // A building on its own ({at}) stands at a fraction of the field, with no tank in it.
+ const p=f.at!==undefined?{id:-1,x:clamp(round(f.at*W),90,W-90)}:s.players[f.owner],base=s.land[p.x];let tpl=f.tpl;
  // On high ground a tall perch would put the tank off the top of the screen: use a lower building.
  while(structures[tpl].perch&&base-structures[tpl].perch<175&&lower[tpl])tpl=lower[tpl];
  const st=structures[tpl],half=reach(st);
@@ -446,6 +447,8 @@ function setupWorld(s){
  }
  for(const p of s.players)if(!p.fixed)s.bodies.push({id:s.nextId++,pc:'tank',m:'tank',x:p.x,y:p.y-15,a:0,hp:1e9,pid:p.id});
  Physics.box(s);Physics.settle(s,1.6);
+ // Building pieces remember where they stood, for demolition goals.
+ s.demoTotal=0;for(const k of s.bodies)if(k.owner!==undefined&&k.pc!=='barrel'&&k.pc!=='tnt'&&k.pc!=='boulder'){k.y0=k.y;s.demoTotal++}
  for(const p of s.players)if(p.perched){let k=s.bodies.find(q=>q.pid===p.id);p.x=round(k.x);p.y=k.y+15}
 }
 // Damage multiplier for special tank types.
@@ -640,19 +643,21 @@ function endTurn(s){
  return null
 }
 // ---- Campaign goals and world events --------------------------------------
-// cfg.goal {type:'destroy'|'target'|'survive'|'ammo', n}: you (player 0) against a CPU team.
+// cfg.goal {type:'destroy'|'target'|'survive'|'ammo'|'demolish'|'trick', n, pct}: you (player 0) against a CPU team.
+// demolish: bring down pct of the buildings within n shots. trick: the enemies hold fire; win within n shots.
 // Landmarks are players with fixed:true that never take a turn. Returns a winner id like endTurn.
 function goalTurn(s){
  let sh=s.players[s.active];if(sh.kind==='burrower'&&sh.hp)sh.buried=true;
  s.turn++;
  let r=judge(s);if(r!==null)return r;
- do{s.active=(s.active+1)%s.players.length}while(!s.players[s.active].hp||s.players[s.active].fixed);
+ do{s.active=(s.active+1)%s.players.length}while(!s.players[s.active].hp||s.players[s.active].fixed||(s.cfg.goal.type==='trick'&&s.active));
  startTurn(s,s.players[s.active]);
  s.wind=clamp(s.wind+round(rng(s.seed+s.turn*71312)()*10-5)*s.cfg.wind,-13*s.cfg.wind,13*s.cfg.wind);
  const me=s.players[0],g=s.cfg.goal,h=s.cfg.hazard;
  if(s.active===0){
  if(g.type==='survive'&&me.fired>=g.n)return finishGoal(s,true,'survived');
  if(g.type==='ammo'&&!me.ammo.some(n=>n))return finishGoal(s,false,'ammo');
+ if((g.type==='demolish'||g.type==='trick')&&me.fired>=g.n)return finishGoal(s,false,'shots');
  if(h&&me.fired&&me.fired%h.every===0)s.pending=h.type
  }
  return null
@@ -660,9 +665,16 @@ function goalTurn(s){
 function judge(s){
  const g=s.cfg.goal,me=s.players[0],foes=s.players.filter(p=>p.id&&p.hp&&!p.fixed),marks=s.players.filter(p=>p.fixed);
  if(!me.hp)return finishGoal(s,false,'destroyed');
- if(g.type==='target'?marks.every(p=>!p.hp):!foes.length)return finishGoal(s,true,g.type==='target'?'landmark':'cleared');
+ if(g.type==='demolish'){if(demolished(s)>=g.pct)return finishGoal(s,true,'demolished')}
+ else if(g.type==='target'?marks.every(p=>!p.hp):!foes.length)return finishGoal(s,true,g.type==='target'?'landmark':'cleared');
  if(s.turn>=s.players.length*24)return finishGoal(s,false,'time');
  return null
+}
+// Share of the buildings brought down: pieces broken, toppled past 30 degrees or dropped out of place.
+function demolished(s){
+ if(!s.demoTotal)return 0;
+ let standing=(s.bodies||[]).filter(k=>k.y0!==undefined&&Math.abs(Math.sin(k.a))<.5&&k.y-k.y0<25).length;
+ return 1-standing/s.demoTotal
 }
 function finishGoal(s,won,reason){
  s.result={won,reason};
@@ -705,6 +717,8 @@ function bot(s){
  let foes=s.players.filter(q=>q.hp&&q!==p&&!q.fixed);
  // Campaign: CPUs fight as one team against you (player 0). Player 0 only bots in tests and simulations.
  if(s.cfg.goal)foes=p.id?foes.filter(q=>q.id===0):s.players.filter(q=>q.hp&&q.id&&(!q.fixed||s.cfg.goal.type==='target'));
+ // Demolition with no tanks left (tests and simulations only): aim at a building piece still standing.
+ if(!foes.length&&s.bodies){const k=s.bodies.find(k=>k.y0!==undefined&&Math.abs(Math.sin(k.a))<.5&&k.y-k.y0<25)||s.bodies.find(k=>k.pc!=='tank');if(k)foes=[{x:clamp(round(k.x),2,W-2),y:k.y+8,hp:50,id:-1}]}
  // Pick a victim: weak, close or the last tank that hurt us. Easy bots choose at random.
  let q=level===1?foes[Math.floor(r()*foes.length)]:foes.map(f=>[f.hp*.7+Math.abs(f.x-p.x)*.035-(f.id===p.hitBy?22:0)+(Math.abs(f.x-p.x)<150?70:0)+r()*28,f]).sort((a,b)=>a[0]-b[0])[0][1];
  if(p.hp<55)use(s,p,1);
@@ -1536,6 +1550,8 @@ const isMe=id=>run.mode!=='attract'&&!s.players[id].ai&&(!remote||remote.side===
 const skippable=()=>run.mode!=='attract'&&!ff&&!dialog.open&&!replaying&&(phase==='flight'||phase==='after'||phase==='aim'&&current().ai);
 function goalStatus(){
  let g=s.cfg.goal,me=s.players[0];
+ if(g.type==='demolish')return 'Down '+Math.round(demolished(s)*100)+'% of '+Math.round(g.pct*100)+'% · '+Math.max(0,g.n-(me.fired||0))+' shots';
+ if(g.type==='trick')return 'Trick shot · '+Math.max(0,g.n-(me.fired||0))+' shots left';
  return g.type==='survive'?'Survive '+Math.min(g.n,me.fired||0)+'/'+g.n:g.type==='ammo'?'Shells '+me.ammo[0]:g.type==='target'?'Hit the '+s.players.find(p=>p.fixed).name:'Level '+(run.level%8+1)+'/8'
 }
 const noStore=()=>run.mode==='gauntlet'||run.mode==='campaign';
@@ -1967,8 +1983,16 @@ function pause(){
  if(run.mode==='attract'){home();return}
  modal('Battle menu','<p>'+maps[s.map]+' · Round '+s.round+' of '+s.cfg.rounds+'</p><button class="wide primary" onclick="closeModal()">'+icon('play')+'Resume</button><div class="grid"><button class="wide" onclick="home()">'+icon('home')+'Main menu</button><button class="wide" onclick="help()">How to play</button><button class="wide" onclick="scores()">Standings</button><button class="wide" onclick="medals()">'+icon('medal')+'Medals</button><button class="wide" onclick="reduced=!reduced;pause()">Camera effects · '+(reduced?'Off':'On')+'</button><button class="wide" onclick="toggleAudio();pause()">Sound · '+(muted?'Off':'On')+'</button><button class="wide" onclick="profile.music=profile.music===false;saveProfile();pause()">Music · '+(profile.music===false?'Off':'On')+'</button><label class="vol">Effects volume<input type="range" min="0" max="100" value="'+Math.round(sfxLevel()/.44*100)+'" style="--val:'+Math.round(sfxLevel()/.44*100)+'%" oninput="this.style.setProperty(\'--val\',this.value+\'%\')" onchange="setVolume(\'sfx\',this.value)"></label><label class="vol">Music volume<input type="range" min="0" max="100" value="'+Math.round((profile.musicVol??1)*100)+'" style="--val:'+Math.round((profile.musicVol??1)*100)+'%" oninput="this.style.setProperty(\'--val\',this.value+\'%\');setVolume(\'music\',this.value)"></label>'+(navigator.vibrate?'<button class="wide" onclick="profile.vibrate=profile.vibrate===false;saveProfile();buzz(40);pause()">Vibration · '+(profile.vibrate===false?'Off':'On')+'</button>':'')+'</div>'+(remote?'<button class="wide" onclick="exchange()">Duel connection</button>':'<button class="wide" onclick="s.cfg.pace=((s.cfg.pace||0)+1)%3;pause()">CPU speed · '+[1,2,5][s.cfg.pace||0]+'×</button><button class="wide" onclick="modal(\'Restart?\',\'<p>Current scores and upgrades will be reset.</p><button class=&quot;wide primary&quot; onclick=&quot;replay()&quot;>Restart</button>\')">Restart</button>'))
 }
+// Hidden tester switch: tap the version line five times to open (or lock again) every campaign level.
+let taps=[];
+function verTap(){
+ let now=Date.now();taps=taps.filter(t=>now-t<2500);taps.push(now);
+ if(taps.length<5)return;taps=[];
+ profile.unlockAll=!profile.unlockAll;saveProfile();sound('coin');
+ help();dialog.scrollTop=1e5;toast(profile.unlockAll?'Test mode: every level unlocked':'Test mode off: levels lock as normal')
+}
 function help(){
- modal('How to play','<h2>Last tank standing</h2><p>Destroy the other tanks before they destroy you. Everyone gets one shot per turn. The last survivor wins the round. After 24 turns per player, highest hull wins.</p><h2>1 · Aim</h2><p>Drag out from your tank. Direction sets the barrel angle and distance sets power. Fine-tune with the sliders, or ← → for angle and ↑ ↓ for power. Wind pushes shells in the direction of the arrow.</p><h2>2 · Fire and correct</h2><p>Press Fire or Space. After a shot, a dashed line and an X show where your last shot went with its angle and power. Adjust from there. Tap the battlefield or press Space to skip CPU turns.</p><h2>3 · Weapons</h2><p>Tap the weapon box or press W. Shells are unlimited. Air strike and Meteor need a target: tap the ground, then fire.</p><h2>Tap during the shot</h2><p>While your shell flies, tap the battlefield, the TAP button or Space once. Shells and heavy shells dive straight down. Splitter splits now. Scatter, Firestorm and Air strike burst in mid-air. Rollers, Eruption, Digger, Meteor and Atomic detonate on the spot.</p><h2>Things that react</h2><p>Jars, barrels and TNT explode when hit, and can set each other off. Boulders roll downhill when struck. Every chapter has its own buildings of wood, sandstone, stone, glass, ice or steel. Knock out a support and a tank on top falls; bring a roof down and it crushes whoever is inside. Glass and ice shatter easily, steel barely dents.</p><h2>Special enemies</h2><p>Armored tanks barely notice hits from above, so hit them side-on. Shielded tanks recharge if you miss a turn. Burrowers dig in after firing: Digger and Seismic reach them. Medics repair their allies, so hit them first. Scouts move every turn. Bosses only take full damage from direct hits.</p><h2>4 · Stay alive</h2><p>Drive with A and D. Keys 1–5 use shield, repair, teleport, fuel and parachute. Parachutes open automatically.</p><h2>5 · Modes</h2><p><b>Quick battle</b> drops you straight into a fight. <b>Daily challenge</b> is the same battlefield for everyone each day, with a result to share. <b>Gauntlet</b> is a ladder of 10 rivals, each unlocking a new weapon and awarding up to three stars. <b>Custom match</b> supports 2–8 tanks, hot-seat friends and CPU opponents. <b>Online duel</b> connects two devices.</p><button class="wide primary" onclick="closeModal()">Got it</button><p class="ver">Salvo 2 · version '+(globalThis.SALVO_BUILD||'development copy')+'</p>')
+ modal('How to play','<h2>Last tank standing</h2><p>Destroy the other tanks before they destroy you. Everyone gets one shot per turn. The last survivor wins the round. After 24 turns per player, highest hull wins.</p><h2>1 · Aim</h2><p>Drag out from your tank. Direction sets the barrel angle and distance sets power. Fine-tune with the sliders, or ← → for angle and ↑ ↓ for power. Wind pushes shells in the direction of the arrow.</p><h2>2 · Fire and correct</h2><p>Press Fire or Space. After a shot, a dashed line and an X show where your last shot went with its angle and power. Adjust from there. Tap the battlefield or press Space to skip CPU turns.</p><h2>3 · Weapons</h2><p>Tap the weapon box or press W. Shells are unlimited. Air strike and Meteor need a target: tap the ground, then fire.</p><h2>Tap during the shot</h2><p>While your shell flies, tap the battlefield, the TAP button or Space once. Shells and heavy shells dive straight down. Splitter splits now. Scatter, Firestorm and Air strike burst in mid-air. Rollers, Eruption, Digger, Meteor and Atomic detonate on the spot.</p><h2>Things that react</h2><p>Jars, barrels and TNT explode when hit, and can set each other off. Boulders roll downhill when struck. Campaign levels vary: destroy every tank, bring down the buildings (demolition), hit a landmark, solve a trick shot in 3 shots, survive, or win with few shells. Every chapter has its own buildings of wood, sandstone, stone, glass, ice or steel. Knock out a support and a tank on top falls; bring a roof down and it crushes whoever is inside. Glass and ice shatter easily, steel barely dents.</p><h2>Special enemies</h2><p>Armored tanks barely notice hits from above, so hit them side-on. Shielded tanks recharge if you miss a turn. Burrowers dig in after firing: Digger and Seismic reach them. Medics repair their allies, so hit them first. Scouts move every turn. Bosses only take full damage from direct hits.</p><h2>4 · Stay alive</h2><p>Drive with A and D. Keys 1–5 use shield, repair, teleport, fuel and parachute. Parachutes open automatically.</p><h2>5 · Modes</h2><p><b>Quick battle</b> drops you straight into a fight. <b>Daily challenge</b> is the same battlefield for everyone each day, with a result to share. <b>Gauntlet</b> is a ladder of 10 rivals, each unlocking a new weapon and awarding up to three stars. <b>Custom match</b> supports 2–8 tanks, hot-seat friends and CPU opponents. <b>Online duel</b> connects two devices.</p><button class="wide primary" onclick="closeModal()">Got it</button><p class="ver" onclick="verTap()">Salvo 2 · version '+(globalThis.SALVO_BUILD||'development copy')+(profile.unlockAll?'<br><b>Test mode · every level unlocked</b>':'')+'</p>')
 }
 dialog.addEventListener('close',()=>{if(!dialog.open&&phase==='aim'&&remote&&s.active!==remote.side)remoteWait()});
 
@@ -2156,7 +2180,7 @@ const kindInfo={armored:'armored · hits from above barely scratch it',shielded:
 const campStars=()=>(profile.camp||[]).reduce((a,b)=>a+(b||0),0);
 const chapterStars=k=>(profile.camp||[]).slice(k*8,k*8+8).reduce((a,b)=>a+(b||0),0);
 const gate=k=>k*10; // stars needed to enter chapter k
-const levelOpen=g=>g===0||(profile.camp?.[g-1]>0&&(g%8||campStars()>=gate(g/8)));
+const levelOpen=g=>!!profile.unlockAll||g===0||(profile.camp?.[g-1]>0&&(g%8||campStars()>=gate(g/8)));
 const chapterOpen=k=>levelOpen(k*8);
 const aiNoise=g=>Math.max(6.2,14.5*Math.pow(.978,g));
 
@@ -2167,72 +2191,72 @@ const aiNoise=g=>Math.max(6.2,14.5*Math.pow(.978,g));
 const designs=[
  // Egypt · physics structures: knock out supports, topple towers, bring roofs down
  {tip:'The tank stands on wooden stilts. Knock them out and it falls. The barrel beside them helps.',forts:[{foe:0,tpl:'stilts'}],props:[{t:'barrel',foe:0,dx:-58},{t:'barrel',foe:0,dx:-82}]},
- {tip:'Tap while your shell flies to dive straight down over the dune, onto the hut roof.',features:[{type:'wall',x:.47,w:120,h:150}],forts:[{foe:0,tpl:'hut'}],props:[{t:'barrel',foe:0,dx:84}]},
+ {tip:'Demolition! Bring down the buildings, not just the tank. Knock out the supports and let gravity do the rest.',forts:[{foe:0,tpl:'hut'},{at:.47,tpl:'pyramid'}],props:[{t:'barrel',x:.37},{t:'tnt',foe:0,dx:90}]},
  {tip:'TNT sits right beside the obelisk. The guard on stilts is optional.',forts:[{foe:0,tpl:'stilts'}],props:[{t:'tnt',x:.765},{t:'barrel',foe:0,dx:60}]},
- {tip:'A tank on a tall tower, another on a pyramid. Barrels sit under the tower: one hit brings it all down.',spots:[.12,.6,.86],forts:[{foe:0,tpl:'tower'},{foe:1,tpl:'pyramid'}],props:[{t:'barrel',foe:0,dx:-14},{t:'barrel',foe:0,dx:14},{t:'tnt',foe:1,dx:-96}]},
+ {tip:'Trick shot: they won’t fire back, but you only get 3 shots. Barrels sit under the tower and TNT beside the pyramid: find the chain.',spots:[.12,.6,.86],forts:[{foe:0,tpl:'tower'},{foe:1,tpl:'pyramid'}],props:[{t:'barrel',foe:0,dx:-14},{t:'barrel',foe:0,dx:14},{t:'tnt',foe:1,dx:-96}]},
  {tip:'Break the bridge and its tank drops. A loose boulder waits uphill of the hut.',spots:[.12,.84,.56],forts:[{foe:0,tpl:'bridge'},{foe:1,tpl:'hut'}],props:[{t:'boulder',foe:1},{t:'barrel',foe:0,dx:-96}]},
  {tip:'Only 8 shells. Palm-wood walls splinter fast, and two TNT crates lean on them.',forts:[{foe:0,tpl:'palisade'}],props:[{t:'tnt',foe:0,dx:-86},{t:'tnt',foe:0,dx:86}]},
  {tip:'Towers on both sides. Hit the barrels at their feet, or dive onto the planks.',spots:[.48,.14,.86],forts:[{foe:0,tpl:'tower'},{foe:1,tpl:'stilts'}],props:[{t:'barrel',foe:0,dx:0},{t:'barrel',foe:1,dx:-58},{t:'barrel',foe:1,dx:58}]},
  {tip:'The Pharaoh hides in a stone tomb. Blow the TNT to crack it open, then hit him directly: direct hits find his weak spot.',kinds:['boss'],forts:[{foe:0,tpl:'tomb'}],props:[{t:'tnt',foe:0,dx:-112},{t:'tnt',foe:0,dx:112},{t:'barrel',foe:0,dx:-140}]},
  // Wild West · TNT, boulders and fast scouts
  {forts:[{foe:0,tpl:'watertower'}],tip:'The bandit sits on a water tower. Knock out a leg and down he comes. TNT crates hit harder than barrels. A stack of them sits right beside the bandit.',props:[{t:'tnt',foe:0,dx:-50},{t:'tnt',foe:0,dx:-50,yb:26},{t:'barrel',foe:0,dx:50}]},
- {tip:'Scouts drive to a new spot every turn. Boulders above the canyon roll wherever they go.',kinds:['scout'],props:[{t:'boulder',foe:0},{t:'boulder',x:.55}]},
+ {tip:'Demolition: flatten the saloon and the water tower. TNT next to a wall does most of the work.',forts:[{foe:0,tpl:'saloon'},{at:.5,tpl:'watertower'}],props:[{t:'tnt',x:.39},{t:'barrel',x:.6}]},
  {forts:[{foe:0,tpl:'saloon'}],tip:'The saloon roof falls on whoever is inside. A TNT crate leans on the wall. Dive over the rock spire. Barrels ring the water tower.',features:[{type:'wall',x:.42,w:90,h:170}],props:[{t:'barrel',x:.77},{t:'barrel',x:.83},{t:'tnt',x:.88}]},
- {forts:[{foe:0,tpl:'scaffold'}],tip:'Two storeys of scaffolding with TNT on the first floor: one good hit and the top tank drops. Two outlaws with a line of TNT between them. One spark sets off the lot.',props:[{t:'tnt',foe:0,dx:46},{t:'barrel',foe:0,dx:78},{t:'tnt',foe:1,dx:-46}]},
+ {tip:'Trick shot: 3 shots, no return fire. The scaffold hides TNT on its first floor, and a crate leans on the water tower.',spots:[.12,.62,.86],forts:[{foe:0,tpl:'scaffold'},{foe:1,tpl:'watertower'}],props:[{t:'tnt',foe:1,dx:-100},{t:'barrel',foe:0,dx:84}]},
  {forts:[{foe:1,tpl:'watertower'}],tip:'Survive four turns. Boulders sit on the mesa above both of them.',kinds:['scout'],props:[{t:'boulder',foe:0},{t:'boulder',foe:1}],features:[{type:'shelf',x:.58,w:150,y:380}]},
  {forts:[{foe:0,tpl:'scaffold'}],tip:'Eight shells across the canyon. A TNT crate sits right beside the target.',features:[{type:'pit',x:.45,w:260,d:150}],props:[{t:'tnt',foe:0,dx:-44}]},
  {tip:'Two scouts, one on each side. Barrels everywhere: wherever they stop, something is close.',kinds:['scout','scout'],props:[{t:'barrel',x:.2},{t:'barrel',x:.3},{t:'barrel',x:.7},{t:'barrel',x:.8}]},
  {forts:[{foe:0,tpl:'saloon'}],tip:'The Outlaw only flinches at direct hits. His TNT stockpile does not care.',kinds:['boss'],props:[{t:'tnt',foe:0,dx:-48},{t:'tnt',foe:0,dx:-48,yb:26},{t:'tnt',foe:0,dx:48},{t:'boulder',foe:0}]},
  // The Great Wall · walls and shielded tanks
  {forts:[{foe:0,tpl:'pagoda'}],tip:'Pagodas sit on stone feet. Break a foot and the whole roof comes down on the tank inside. The Wall stands in the way. Lob high or dive. Fireworks sit beside the gunner.',features:[{type:'wall',x:.5,w:110,h:170}],props:[{t:'barrel',foe:0,dx:-44},{t:'barrel',foe:0,dx:44}]},
- {forts:[{foe:0,tpl:'gate'}],tip:'Gatehouses carry fireworks on the roof. Light them and the gate caves in. Shielded tanks recharge their shield after any turn you fail to hit them. Fireworks break shields fast.',kinds:['shielded'],props:[{t:'tnt',foe:0,dx:-46}]},
+ {tip:'Demolition: bring down the gatehouse and the pagoda. Shielded tanks recharge their shield after any turn you fail to hit them. Fireworks break shields fast.',kinds:['shielded'],forts:[{foe:0,tpl:'gate'},{at:.5,tpl:'pagoda'}],props:[{t:'tnt',foe:0,dx:-46}]},
  {forts:[{foe:0,tpl:'pagoda'}],tip:'Fireworks stores surround the pagoda. One spark is enough.',props:[{t:'barrel',x:.75},{t:'tnt',x:.84},{t:'barrel',x:.9}]},
- {forts:[{foe:1,tpl:'stilts'}],tip:'A shielded tank and a gunner behind the wall, with fireworks between them.',kinds:['shielded'],features:[{type:'wall',x:.45,w:100,h:140}],props:[{t:'tnt',foe:0,dx:50},{t:'barrel',foe:1,dx:-50}]},
+ {tip:'Trick shot: light the gatehouse fireworks and the pagoda next door goes too. 3 shots.',spots:[.12,.6,.85],forts:[{foe:0,tpl:'gate'},{foe:1,tpl:'pagoda'}],props:[{t:'tnt',foe:1,dx:-104}]},
  {forts:[{foe:0,tpl:'gate'},{foe:1,tpl:'pagoda'}],tip:'Survive four turns against a shielded tank and its escort. Their fireworks are your friend.',kinds:['shielded'],props:[{t:'barrel',foe:0,dx:46},{t:'barrel',foe:1,dx:-46}]},
  {forts:[{foe:0,tpl:'pagoda'}],tip:'Two walls, eight shells. A TNT crate sits behind the target.',features:[{type:'wall',x:.33,w:90,h:130},{type:'wall',x:.6,w:90,h:150}],props:[{t:'tnt',foe:0,dx:40}]},
  {forts:[{foe:0,tpl:'gate'},{foe:1,tpl:'pagoda'}],tip:'Surrounded. Each enemy sits beside a fireworks store.',props:[{t:'tnt',foe:0,dx:46},{t:'tnt',foe:1,dx:-46}]},
  {forts:[{foe:0,tpl:'pagoda'}],tip:'The Dragon is a boss: direct hits only. Its fireworks magazine is not so picky.',kinds:['boss'],features:[{type:'wall',x:.5,w:120,h:160}],props:[{t:'tnt',foe:0,dx:-48},{t:'barrel',foe:0,dx:-76},{t:'tnt',foe:0,dx:48}]},
  // Alps · boulders, crevasses and armor
  {forts:[{foe:0,tpl:'lift'}],tip:'The ski lift stands on thin metal poles under a wooden deck. Break the deck and the tank falls far. Boulders sit on the slopes above the enemy. Hit them and the mountain does the work.',props:[{t:'boulder',foe:0},{t:'boulder',x:.56}]},
- {forts:[{foe:0,tpl:'chalet'}],tip:'Chalets have heavy roofs. Collapse the walls and the roof does the rest. Armored tanks shrug off hits from above. Hit them side-on, or drop a boulder on them.',kinds:['armored'],props:[{t:'boulder',foe:0}]},
+ {tip:'Demolition: topple the chalet and the ski lift. Armored tanks shrug off hits from above. Hit them side-on, or drop a boulder on them.',kinds:['armored'],forts:[{foe:0,tpl:'chalet'},{at:.5,tpl:'lift'}],props:[{t:'boulder',foe:0},{t:'barrel',x:.6}]},
  {forts:[{foe:0,tpl:'lift'}],tip:'A boulder sits above the watchtower, another above the guard.',props:[{t:'boulder',x:.7},{t:'boulder',foe:0}]},
- {forts:[{foe:0,tpl:'scaffold'}],tip:'Two tanks either side of a crevasse, each with a boulder above it.',kinds:['armored'],features:[{type:'pit',x:.5,w:200,d:170}],props:[{t:'boulder',foe:0},{t:'boulder',foe:1}]},
+ {tip:'Trick shot: boulders wait above both tanks. 3 shots, so make them count.',spots:[.12,.58,.84],forts:[{foe:0,tpl:'lift'},{foe:1,tpl:'chalet'}],props:[{t:'boulder',foe:0},{t:'boulder',foe:1},{t:'barrel',foe:1,dx:-130}]},
  {forts:[{foe:0,tpl:'lift'},{foe:1,tpl:'chalet'}],tip:'Survive four turns against two armored tanks. Roll boulders onto them.',kinds:['armored','armored'],props:[{t:'boulder',foe:0},{t:'boulder',foe:1}]},
  {forts:[{foe:0,tpl:'lift'}],tip:'Eight shells against armor. A powder keg sits at its side.',kinds:['armored'],props:[{t:'tnt',foe:0,dx:-44}]},
  {forts:[{foe:0,tpl:'chalet'},{foe:1,tpl:'lift'}],tip:'Enemies on both sides with boulders above each of them.',props:[{t:'boulder',foe:0},{t:'boulder',foe:1},{t:'barrel',foe:0,dx:44}]},
  {forts:[{foe:0,tpl:'chalet'}],tip:'Avalanche is an armored boss. Roll the boulders onto him, then go for direct hits.',kinds:['boss','armored'],props:[{t:'boulder',foe:0},{t:'boulder',foe:1},{t:'tnt',foe:0,dx:-50}]},
  // Lost Temple · burrowers and temple terraces
  {tip:'Burrowers dig in after they fire. Digger and Seismic reach them, and so does a powder keg.',kinds:['burrower'],props:[{t:'tnt',foe:0,dx:-42}]},
- {forts:[{foe:0,tpl:'temple'}],tip:'Temple steps crumble block by block. The jade on the corners shatters first. The gunner sits high on a temple terrace beside old powder kegs.',features:[{type:'shelf',x:.8,w:220,y:360}],props:[{t:'barrel',foe:0,dx:-50},{t:'barrel',foe:0,dx:50}]},
+ {tip:'Demolition: crumble the temple and the altar. The jade corners shatter first; powder kegs help with the rest.',forts:[{foe:0,tpl:'temple'},{at:.5,tpl:'altar'}],props:[{t:'barrel',foe:0,dx:-50},{t:'barrel',foe:0,dx:50}]},
  {forts:[{foe:0,tpl:'altar'}],tip:'Stone altars carry heavy sandstone. Topple the columns to crush the tank beneath. Powder kegs lie around the stela.',props:[{t:'tnt',x:.76},{t:'barrel',x:.84},{t:'barrel',x:.7}]},
- {tip:'Two burrowers in the ruins, with kegs between them. Hit them on their turn, before they dig in again.',kinds:['burrower','burrower'],props:[{t:'tnt',foe:0,dx:50},{t:'barrel',foe:1,dx:-50}]},
+ {tip:'Trick shot: a temple and an altar with powder kegs between them. 3 shots.',spots:[.12,.6,.86],forts:[{foe:0,tpl:'temple'},{foe:1,tpl:'altar'}],props:[{t:'tnt',foe:0,dx:104},{t:'barrel',foe:1,dx:96}]},
  {forts:[{foe:1,tpl:'temple'}],tip:'Survive four turns. One enemy burrows, the other sits on a terrace with a boulder above it.',kinds:['burrower'],features:[{type:'shelf',x:.86,w:200,y:370}],props:[{t:'boulder',foe:1},{t:'barrel',foe:0,dx:48}]},
  {forts:[{foe:0,tpl:'altar'}],tip:'Eight shells across the cenote. A keg sits right beside the target.',features:[{type:'pit',x:.48,w:240,d:180}],props:[{t:'tnt',foe:0,dx:-46}]},
  {forts:[{foe:1,tpl:'temple'}],tip:'A burrower on one side, a gunner beside two powder kegs on the other.',kinds:['burrower'],props:[{t:'tnt',foe:1,dx:-46},{t:'barrel',foe:1,dx:46},{t:'barrel',foe:0,dx:46}]},
  {forts:[{foe:0,tpl:'temple'}],tip:'The Serpent is a boss guarded by a burrower. Their kegs are stacked between them.',kinds:['boss','burrower'],props:[{t:'tnt',foe:0,dx:-50},{t:'tnt',foe:0,dx:-50,yb:26},{t:'barrel',foe:1,dx:48}]},
  // Arctic · medics, fuel drums and ice ridges
  {forts:[{foe:0,tpl:'icefort'}],tip:'Ice forts are slippery and shatter easily, but they fall hard. Fuel drums still explode in the cold. Two stand beside the shielded tank.',kinds:['shielded'],props:[{t:'barrel',foe:0,dx:-44},{t:'barrel',foe:0,dx:44}]},
- {forts:[{foe:0,tpl:'mast'}],tip:'The radio mast has a wooden deck high up. Break it and the tank falls. An ice ridge blocks low shots. A fuel depot sits behind the enemy.',features:[{type:'wall',x:.5,w:120,h:150}],props:[{t:'tnt',foe:0,dx:46}]},
+ {tip:'Demolition: bring down the radio mast and the ice fort. Ice shatters easily; the fuel depot does the rest.',forts:[{foe:0,tpl:'mast'},{at:.5,tpl:'icefort'}],props:[{t:'tnt',foe:0,dx:46},{t:'tnt',x:.62}]},
  {forts:[{foe:0,tpl:'mast'},{foe:1,tpl:'icefort'}],tip:'The radio mast stands beside a fuel depot.',props:[{t:'tnt',x:.765},{t:'barrel',x:.83}]},
- {forts:[{foe:0,tpl:'icefort'}],tip:'Medics repair their friends every turn. Take the medic out first: its fuel drum helps.',kinds:['medic'],props:[{t:'tnt',foe:0,dx:-46},{t:'barrel',foe:1,dx:46}]},
+ {tip:'Trick shot: the ice fort shatters, the mast deck snaps. Fuel drums sit between them. 3 shots.',spots:[.12,.6,.85],forts:[{foe:0,tpl:'icefort'},{foe:1,tpl:'mast'}],props:[{t:'tnt',foe:0,dx:110}]},
  {forts:[{foe:0,tpl:'mast'},{foe:1,tpl:'icefort'}],tip:'Survive four turns. The medic keeps the armored tank alive, unless the drums go up.',kinds:['medic','armored'],props:[{t:'barrel',foe:0,dx:46},{t:'barrel',foe:1,dx:-46}]},
  {forts:[{foe:0,tpl:'icefort'}],tip:'Eight shells across a hole in the ice. A drum stands at the target.',features:[{type:'pit',x:.5,w:220,d:160}],props:[{t:'barrel',foe:0,dx:-42},{t:'barrel',foe:0,dx:42}]},
  {forts:[{foe:0,tpl:'mast'},{foe:1,tpl:'icefort'}],tip:'Surrounded: a medic on one side, a shielded tank on the other, both beside fuel.',kinds:['medic','shielded'],props:[{t:'tnt',foe:0,dx:46},{t:'tnt',foe:1,dx:-46}]},
  {forts:[{foe:0,tpl:'icefort'},{foe:1,tpl:'mast'}],tip:'Kill the medic first, or the Blizzard keeps healing. The depot sits between them.',kinds:['boss','medic'],props:[{t:'tnt',foe:1,dx:-50},{t:'barrel',foe:1,dx:-80},{t:'tnt',foe:0,dx:-48}]},
  // Ring of Fire · everything at once, under an erupting volcano
  {tip:'A scout darts around the slopes. Amphorae of oil and a boulder wait above.',kinds:['scout'],props:[{t:'barrel',x:.7},{t:'barrel',x:.78},{t:'boulder',foe:0}]},
- {forts:[{foe:0,tpl:'villa'}],tip:'Roman villas have sandstone roofs and oil amphorae by the walls. An armored tank on the far slope. Drop the boulder on it, or hit side-on.',kinds:['armored'],props:[{t:'boulder',foe:0},{t:'barrel',foe:0,dx:44}]},
+ {tip:'Demolition: bring down the villa and the colonnade. Tall marble columns fall like dominoes.',kinds:['armored'],forts:[{foe:0,tpl:'villa'},{at:.5,tpl:'colonnade'}],props:[{t:'boulder',foe:0},{t:'barrel',x:.6}]},
  {forts:[{foe:0,tpl:'colonnade'},{foe:1,tpl:'villa'}],tip:'Tall marble columns hold a tank high up. Topple one and the whole colonnade goes. A shielded tank guards the temple. Oil stores stand between them.',kinds:['shielded'],props:[{t:'tnt',x:.7},{t:'barrel',foe:0,dx:44}]},
- {forts:[{foe:0,tpl:'stilts'}],tip:'A medic keeps an armored tank going. Medic first, with help from the oil.',kinds:['medic','armored'],props:[{t:'tnt',foe:0,dx:46},{t:'boulder',foe:1}]},
+ {tip:'Trick shot: topple the colonnade onto the villa. 3 shots.',spots:[.12,.6,.85],forts:[{foe:0,tpl:'colonnade'},{foe:1,tpl:'villa'}],props:[{t:'tnt',foe:0,dx:100}]},
  {tip:'Survive four turns against a scout and a burrower while the volcano erupts.',kinds:['scout','burrower'],props:[{t:'barrel',x:.6},{t:'barrel',x:.75},{t:'tnt',foe:1,dx:46}]},
  {forts:[{foe:0,tpl:'colonnade'}],tip:'Eight shells. The oil store beside the enemy is your best friend.',props:[{t:'tnt',foe:0,dx:-44},{t:'tnt',foe:0,dx:-44,yb:26}]},
  {forts:[{foe:0,tpl:'villa'},{foe:1,tpl:'colonnade'}],tip:'Three enemies: a medic, an armored tank and a scout. Oil and boulders everywhere.',kinds:['medic','armored','scout'],props:[{t:'tnt',foe:0,dx:46},{t:'boulder',foe:1},{t:'barrel',foe:2,dx:-46}]},
  {forts:[{foe:0,tpl:'villa'},{foe:1,tpl:'colonnade'}],tip:'Vulcan is a boss with a shielded guard. Break the shield, then hit Vulcan directly.',kinds:['boss','shielded'],props:[{t:'tnt',foe:0,dx:-48},{t:'boulder',foe:0},{t:'tnt',foe:1,dx:46}]},
  // Sea of Tranquility · low gravity, craters and every enemy type
  {tip:'Low gravity: shells fly much farther. Start with less power than you think. Fuel cells sit by the scout.',kinds:['scout'],props:[{t:'barrel',foe:0,dx:-46},{t:'barrel',foe:0,dx:46}]},
- {forts:[{foe:0,tpl:'base'}],tip:'The moon base has glass windows and steel walls. Glass breaks; steel barely dents. A shielded tank on the far side of a crater, beside a fuel cell.',kinds:['shielded'],features:[{type:'pit',x:.5,w:240,d:120}],props:[{t:'tnt',foe:0,dx:-46}]},
+ {tip:'Demolition in low gravity: wreck the moon base and the lander. Glass breaks, steel only topples.',kinds:['shielded'],forts:[{foe:0,tpl:'base'},{at:.52,tpl:'lander'}],props:[{t:'tnt',foe:0,dx:-46}]},
  {forts:[{foe:0,tpl:'lander'},{foe:1,tpl:'base'}],tip:'The lander stands on steel legs with a fuel crate underneath. One spark sends it all flying. An armored tank guards the relay dish. A moon rock sits above it.',kinds:['armored'],props:[{t:'boulder',foe:0},{t:'tnt',x:.77}]},
- {forts:[{foe:1,tpl:'lander'}],tip:'A burrower and a medic. Hit the burrower on its turn, the medic any time.',kinds:['burrower','medic'],props:[{t:'tnt',foe:1,dx:-46},{t:'barrel',foe:0,dx:46}]},
+ {tip:'Trick shot in low gravity: the lander sits on a fuel crate. 3 shots.',spots:[.12,.6,.85],forts:[{foe:0,tpl:'lander'},{foe:1,tpl:'base'}],props:[{t:'barrel',foe:1,dx:-110}]},
  {forts:[{foe:1,tpl:'base'}],tip:'Survive four turns along Hadley Rille. Moon rocks above both enemies.',kinds:['scout','armored'],features:[{type:'pit',x:.45,w:180,d:150}],props:[{t:'boulder',foe:0},{t:'boulder',foe:1}]},
  {forts:[{foe:0,tpl:'lander'}],tip:'Eight shells against armor in low gravity. A fuel cell sits at its side.',kinds:['armored'],props:[{t:'tnt',foe:0,dx:-44}]},
  {forts:[{foe:0,tpl:'base'},{foe:1,tpl:'lander'}],tip:'Shielded, medic and burrower: the full set, each beside a fuel cell.',kinds:['shielded','medic','burrower'],props:[{t:'barrel',foe:0,dx:44},{t:'tnt',foe:1,dx:-46},{t:'barrel',foe:2,dx:46}]},
@@ -2240,7 +2264,7 @@ const designs=[
 ];
 // ---- Level generation -----------------------------------------------------------
 // Each chapter mixes four kinds of goal. Landmarks and hazards give every world its own character.
-const goalPlan=['destroy','destroy','target','destroy','survive','ammo','destroy','destroy'];
+const goalPlan=['destroy','demolish','target','trick','survive','ammo','destroy','destroy'];
 const landmarks={egypt:['Obelisk','obelisk'],west:['Water tower','tower'],china:['Pagoda','pagoda'],alps:['Watchtower','castle'],
  maya:['Stela','stela'],arctic:['Radio mast','mast'],vesuvius:['Temple','temple'],moon:['Relay dish','dish']};
 const hazards={egypt:'gusts',alps:'avalanche',arctic:'whiteout',vesuvius:'eruption',moon:'meteors'};
@@ -2250,18 +2274,18 @@ function levelInfo(g){
  let k=Math.floor(g/8),lv=g%8,ch=chapters[k],boss=lv===7,type=goalPlan[lv];
  if(type==='survive'&&k===0)type='destroy';
  let count=boss?1+(k>=4)+(k>=7):type==='target'?1+(k>=5):type==='survive'?2:type==='ammo'?1:[1,1,1,2,2,2,k>=6?3:2][lv];
- let n=type==='survive'?4:type==='ammo'?8:0;
- let par=boss?3+count*2:type==='target'?3+(k>=5):type==='ammo'?n-3:count*2+1;
+ let n=type==='survive'?4:type==='ammo'?8:type==='demolish'?(k?4:5):type==='trick'?3:0,pct=type==='demolish'?Math.min(.9,.72+k*.025):0;
+ let par=boss?3+count*2:type==='target'?3+(k>=5):type==='ammo'?n-3:type==='demolish'?n-2:type==='trick'?n-1:count*2+1;
  let newW=lv===0?ch.unlock[0]:lv===4?ch.unlock[1]:undefined;
  let hz=lv>=2&&hazards[ch.world];
- return {k,lv,ch,boss,count,par,newW,type,n,hazard:hz,name:ch.levels[lv],landmark:type==='target'?landmarks[ch.world]:null}
+ return {k,lv,ch,boss,count,par,newW,type,n,pct,hazard:hz,name:ch.levels[lv],landmark:type==='target'?landmarks[ch.world]:null}
 }
 // The three star goals for a level, as text.
 function starGoals(L){
  return ['Win the battle','Finish with 50+ hull',L.type==='survive'?'Destroy every enemy before time runs out':'Win in '+L.par+' shots or fewer']
 }
 function goalLine(L){
- return L.type==='target'?'Destroy the '+L.landmark[0]:L.type==='survive'?'Survive '+L.n+' turns':L.type==='ammo'?'Win with only '+L.n+' shells':L.boss?'Defeat '+L.ch.boss:'Destroy every enemy tank'
+ return L.type==='demolish'?'Bring down '+Math.round(L.pct*100)+'% of the buildings in '+L.n+' shots':L.type==='trick'?'Trick shot: destroy every tank in '+L.n+' shots. They won’t fire back':L.type==='target'?'Destroy the '+L.landmark[0]:L.type==='survive'?'Survive '+L.n+' turns':L.type==='ammo'?'Win with only '+L.n+' shells':L.boss?'Defeat '+L.ch.boss:'Destroy every enemy tank'
 }
 function levelCfg(g){
  let L=levelInfo(g),{k,lv,ch,boss,count,type}=L,c=defaults(1+count),noise=aiNoise(g);
@@ -2277,7 +2301,7 @@ function levelCfg(g){
  if(g<6||type==='ammo')theirs.fill(0,1); // limited-shell levels: shells only for everyone
  c.seed=9000+g*131;c.rounds=1;c.credits=0;c.assist=g<3?2:1;c.map=worlds[ch.world].map;c.world=ch.world;
  c.relief=ch.relief;c.gravity=ch.gravity;c.wind=ch.wind[Math.min(lv,ch.wind.length-1)];c.place=L.name;
- c.goal={type,n:L.n};
+ c.goal={type,n:L.n,pct:L.pct};
  if(L.hazard){c.hazard={type:L.hazard,every:L.hazard==='gusts'||L.hazard==='whiteout'?2:L.hazard==='avalanche'?3:4};if(L.hazard==='whiteout')c.assist=0}
  c.players=[{name:'You',ai:0,color:0,loadout:mine,kitItems:[1+(count>1),1,k>=2?1:0,1,1,0]}];
  for(let i=0;i<count;i++){
@@ -2293,7 +2317,7 @@ function levelCfg(g){
  let d=designs[g]||{};
  if(d.spots&&d.spots.length===c.players.length)c.spots=d.spots;
  (d.kinds||[]).forEach((kd,i)=>{if(kd&&c.players[i+1]&&!c.players[i+1].fixed)c.players[i+1].kind=kd});
- if(d.forts)c.forts=d.forts.map(f=>({owner:f.foe+1,tpl:f.tpl,mat:f.mat}));
+ if(d.forts)c.forts=d.forts.map(f=>f.at!==undefined?{at:f.at,tpl:f.tpl,mat:f.mat}:{owner:f.foe+1,tpl:f.tpl,mat:f.mat});
  if(d.props)c.props=d.props;
  if(d.features)c.relief={...c.relief,features:d.features};
  return c
@@ -2348,7 +2372,7 @@ function campaignFinish(won){
  saveProfile();
  let next=g+1<LEVELS?g+1:-1,nextOpen=next>=0&&levelOpen(next),chapterDone=won&&L.boss;
  const goal=(ok,txt)=>'<li class="'+(ok?'ok':'')+'">'+icon(ok?'star':'close')+txt+'</li>';
- let why=s.result?.reason,msg=won?'':'<p>'+(why==='ammo'?'You ran out of shells.':why==='time'?'Time ran out.':'Your tank was destroyed.')+' Use the dashed line from your last shot to adjust.</p>';
+ let why=s.result?.reason,msg=won?'':'<p>'+(why==='ammo'?'You ran out of shells.':why==='shots'?'You ran out of shots.':why==='time'?'Time ran out.':'Your tank was destroyed.')+' Use the dashed line from your last shot to adjust.</p>';
  if(chapterDone)msg='<p><b>'+L.ch.title+' complete!</b> '+(next<0?'You finished the world tour. Go back for every star.':nextOpen?'Next stop: '+chapters[L.k+1].title+', '+chapters[L.k+1].place+'.':'Collect '+gate(L.k+1)+' stars in total to unlock '+chapters[L.k+1].title+'. You have '+campStars()+'.')+'</p>';
  const score='<div class="score">'+parts.map(([n,v])=>'<div><span>'+n+'</span><b>'+v.toLocaleString('en-US')+'</b></div>').join('')+'<div class="total"><span>Score</span><b>'+total.toLocaleString('en-US')+'</b></div>'+(newBest?'<em>New personal best!</em>':oldBest?'<em class="dim">Best '+oldBest.toLocaleString('en-US')+'</em>':'')+'</div>';
  const view=()=>{bigModal(won?(L.boss?'Boss defeated':'Level complete'):'Defeated','<div class="result"><div class="bigstars">'+[0,1,2].map(k=>'<i class="'+(k<stars?'on':'')+'" style="animation-delay:'+(k*.35+.2)+'s">'+icon('star')+'</i>').join('')+'</div><ul class="goals">'+goal(won,starGoals(L)[0])+goal(won&&me.hp>=50,starGoals(L)[1])+goal(won&&third,starGoals(L)[2]+(L.type==='survive'?'':' · you took '+shots))+'</ul>'+score+msg+'</div><div class="actions after">'+(won&&nextOpen?'<button class="primary" onclick="'+(next%8?'levelCard('+next+')':'chapterMap('+(next/8)+')')+'">'+icon('play')+(next%8?'Next level':'Next chapter')+'</button>':'')+'<button '+(won&&nextOpen?'':'class="primary"')+' onclick="campaignStart('+g+')">'+icon('again')+'Retry</button><button onclick="chapterMap('+L.k+')">Map</button>'+(bestShot?'<button onclick="replayBest()">'+icon('play')+'Best shot</button>':'')+'</div>',true);
