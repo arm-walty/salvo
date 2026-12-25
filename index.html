@@ -213,7 +213,7 @@ dialog.big{width:min(1060px,96vw)}
 <button id="fire" onclick="fire()"></button>
 </div></main>
 <dialog id="modal"><div id="body"></div></dialog>
-<script>globalThis.SALVO_BUILD="25 Dec 2026, 20:14 · 55d2a1"</script><script>
+<script>globalThis.SALVO_BUILD="25 Dec 2026, 20:42 · 08f445"</script><script>
 (function(global,factory){typeof exports==="object"&&typeof module!=="undefined"?factory(exports):typeof define==="function"&&define.amd?define(["exports"],factory):(global=typeof globalThis!=="undefined"?globalThis:global||self,factory(global.planck={}))})(this,(function(exports2){"use strict";
 /**
  * Planck.js v1.4.2
@@ -421,6 +421,13 @@ const structures={
  villa:{parts:[['column','sand',-56,0],['column','sand',56,0],['long','stone',0,90],['roof','sand',0,103],['barrel','barrel',-90,0],['barrel','barrel',90,0]]},
  // Moon
  lander:{perch:145,parts:[['tall','metal',-48,0],['tall','metal',48,0],['long','metal',0,132],['small','glass',-62,145],['small','glass',62,145],['tnt','tnt',0,0]]},
+// Late-game fortresses: layers of different materials, so the order of weapons matters.
+ // Glass shell around a steel cage under a stone cap: shatter, pierce, then crush.
+ vault:{parts:[['tall','glass',-64,0],['tall','glass',64,0],['column','metal',-40,0],['column','metal',40,0],['plank','metal',0,90],['long','glass',0,132],['block','stone',-56,145],['block','stone',56,145]]},
+ // Stone towers around a wooden keep under a stone roof: crack the stone, burn the wood.
+ citadel:{parts:[['block','stone',-73,0],['block','stone',-73,36],['block','stone',-73,72],['block','stone',73,0],['block','stone',73,36],['block','stone',73,72],['column','wood',-40,0],['column','wood',40,0],['plank','wood',0,90],['long','stone',0,108]]},
+ // Ice walls around a steel cage: melt or shatter the ice, then pierce the cage.
+ icevault:{parts:[['block','ice',-73,0],['block','ice',-73,36],['block','ice',-73,72],['block','ice',73,0],['block','ice',73,36],['block','ice',73,72],['column','metal',-40,0],['column','metal',40,0],['plank','metal',0,90],['long','ice',0,108],['small','ice',0,121]]},
  base:{parts:[['column','metal',-56,0],['column','metal',56,0],['long','metal',0,90],['tri','glass',0,103],['small','glass',-58,103],['small','glass',58,103],['barrel','barrel',-90,0]]}
 };
 const lower={scaffold:'watertower',watertower:'saloon',lift:'chalet',mast:'icefort',colonnade:'villa',lander:'base',tower:'hut',stilts:'hut'};
@@ -431,7 +438,7 @@ function setupWorld(s){
  s.queue=[];s.landVer=0;
  for(const p of s.players){p.buried=false;p.fort=false;p.perched=false;delete p.reach;if(p.kind==='shielded')p.shield=40}
  if(!cfg.forts&&!cfg.props)return;
- s.bodies=[];s.flat=[];s.nextId=0;
+ s.bodies=[];s.flat=[];s.cores=[];s.nextId=0;
  const add=(pc,m,x,yb,extra={})=>{const [w,h]=Physics.pieces[pc];s.bodies.push({id:s.nextId++,pc,m,x,y:ground(s,clamp(round(x),0,W))-yb-h/2,a:0,hp:Physics.mats[m].hp,...extra})};
  for(const f of cfg.forts||[]){
  // A building on its own ({at}) stands at a fraction of the field, with no tank in it.
@@ -441,7 +448,7 @@ function setupWorld(s){
  const st=structures[tpl],half=reach(st);
  // Level the ground under the whole structure (and a little beyond, for objects beside it).
  for(let x=Math.max(0,round(p.x-half-34));x<=Math.min(W,round(p.x+half+34));x++)s.land[x]=base;
- s.flat.push([p.x-half-34,p.x+half+34,1]);p.reach=half;
+ s.flat.push([p.x-half-34,p.x+half+34,1]);s.cores.push([p.x-half,p.x+half]);p.reach=half;
  for(const [pc,m,dx,yb] of st.parts)add(pc,f.mat&&Physics.mats[m].hp<1e3&&m!=='glass'&&m!=='barrel'&&m!=='tnt'?f.mat:m,p.x+dx,yb,{owner:p.id,pin:pc==='boulder'});
  p.fort=true;
  if(st.perch){p.perched=true;p.y=base-st.perch}
@@ -455,8 +462,9 @@ function setupWorld(s){
  if(o.foe!==undefined&&foes[o.foe].reach&&o.t!=='boulder'&&Math.abs(o.dx||0)<foes[o.foe].reach+Physics.pieces[o.t][0]/2)x=clamp(foes[o.foe].x+Math.sign(o.dx||1)*(foes[o.foe].reach+Physics.pieces[o.t][0]/2+2),20,W-20);
  if(o.t==='boulder'&&o.foe!==undefined&&o.dx===undefined){let side=ground(s,x-120)<ground(s,x+120)?-1:1;x=clamp(x+side*Math.max(120,(foes[o.foe].reach||0)+34),24,W-24)}
  // Never inside another piece standing on the ground: slide along until clear.
- if(!o.yb){const ow=Physics.pieces[o.t][0],dir=Math.sign(o.dx||(x<W/2?1:-1))||1,busy=x=>s.bodies.some(q=>{const [qw,qh]=Physics.size(q);return Math.abs(q.x-x)<(ow+qw)/2+2&&q.pc!=="tank"&&q.y+qh/2>ground(s,clamp(round(q.x),0,W))-8});
- for(let n=0;busy(x)&&n<40;n++)x=clamp(x+dir*4,20,W-20)}
+ if(!o.yb){const ow=Physics.pieces[o.t][0],dir=Math.sign(o.dx||(x<W/2?1:-1))||1,busy=x=>s.bodies.some(q=>{const [qw,qh]=Physics.size(q);return Math.abs(q.x-x)<(ow+qw)/2+2&&q.pc!=="tank"&&q.y+qh/2>ground(s,clamp(round(q.x),0,W))-8})||s.cores.some(([l,r])=>x+ow/2>l&&x-ow/2<r);
+ // Nearest free spot, trying the preferred side first.
+ if(busy(x)){const x0=x;for(let n=1;n<60;n++){const a=clamp(x0+dir*4*n,20,W-20),b=clamp(x0-dir*4*n,20,W-20);if(!busy(a)){x=a;break}if(!busy(b)){x=b;break}}}}
  // Barrels and crates get a level patch of ground so they stand still until hit.
  if(o.t!=='boulder'&&!o.yb){
  let r=Physics.pieces[o.t][0]/2+5,hit=x=>s.flat.find(([l,rr])=>x+r>=l&&x-r<=rr),f=hit(x),dir=Math.sign(o.dx||1);
@@ -476,6 +484,8 @@ function setupWorld(s){
 function guard(p,b,y){
  if(traits[b.w]?.pierce&&(p.kind==='armored'||p.kind==='boss'))return b.direct?1.9:1.25;
  if(p.kind==='armored')return b.direct?1.15:y<p.y-34?.55:1;
+ // Energy shields: shrapnel shreds them, the piercer's narrow round mostly glances off.
+ if(p.kind==='shielded'&&p.shield>0){const id=traits[b.w]?.id;return id==='scatter'||id==='splitter'?1.8:id==='piercer'?.5:1}
  if(p.kind==='burrower'&&p.buried)return traits[b.w]?.dig||traits[b.w]?.burrow!==undefined?1.3:.6;
  if(p.kind==='boss')return b.direct?1.6:.72;
  return 1
@@ -559,7 +569,8 @@ function advance(s,b){
  b.t+=dt;b.vx+=s.wind*6*dt;b.vy+=G*(s.cfg.gravity||1)*dt;b.x+=b.vx*dt;b.y+=b.vy*dt;
  if(b.x<0||b.x>W||b.t>7)return -1;
  if(b.y>=ground(s,b.x))return 1;
- if(s.bodies&&bodyAt(s,b.x,b.y))return 1;
+ // Only your shells hit buildings: CPU tanks fire out of them and over each other's.
+ if(s.bodies&&s.active===0&&bodyAt(s,b.x,b.y))return 1;
  for(const p of s.players)if(p.hp>0&&(p.id!==s.active||b.t>.13)&&Math.abs(p.x-b.x)<34&&((p.x-b.x)*.74)**2+(p.y-20-b.y)**2<625)return 2;
  return 0
 }
@@ -1207,7 +1218,7 @@ function paint(delta){
  local(x,y);c.lineWidth=3;c.strokeStyle='#fff';circle(0,0,25,'#ff723c55');c.stroke();line(-35,0,35,0,'white');line(0,-35,0,35,'white');c.restore()
  }else{ghostPath(p);if(drag)dragGuide(p)}
  if(!(targeting||vertical(p))&&s.cfg.assist){
- let b=muzzle(p),lim=s.cfg.assist===2?590:99;
+ let b=muzzle(p),lim=s.cfg.assist===2?590:s.cfg.assist===1?99:s.cfg.assist;
  for(let i=0;i<lim;i++){
  let hit=advance(s,b);
  if(hit)break;
@@ -2039,7 +2050,7 @@ function verTap(){
  help();dialog.scrollTop=1e5;toast(profile.unlockAll?'Test mode: every level unlocked':'Test mode off: levels lock as normal')
 }
 function help(){
- modal('How to play','<h2>Last tank standing</h2><p>Destroy the other tanks before they destroy you. Everyone gets one shot per turn. The last survivor wins the round. After 24 turns per player, highest hull wins.</p><h2>1 · Aim</h2><p>Drag out from your tank. Direction sets the barrel angle and distance sets power. Fine-tune with the sliders, or ← → for angle and ↑ ↓ for power. Wind pushes shells in the direction of the arrow.</p><h2>2 · Fire and correct</h2><p>Press Fire or Space. After a shot, a dashed line and an X show where your last shot went with its angle and power. Adjust from there. Tap the battlefield or press Space to skip CPU turns.</p><h2>3 · Weapons</h2><p>Tap the weapon box or press W. Shells are unlimited. Air strike and Meteor need a target: tap the ground, then fire.</p><h2>Tap during the shot</h2><p>While your shell flies, tap the battlefield, the TAP button or Space once. Shells and heavy shells dive straight down. In the campaign these tricks get scarce: unlimited for the first three chapters, then 5, 4, 3, 2 per level, and just one per level on the Moon. Splitter splits now. Scatter, Firestorm and Air strike burst in mid-air. Rollers, Eruption, Digger, Meteor and Atomic detonate on the spot.</p><h2>Things that react</h2><p>Jars, barrels and TNT explode when hit, and can set each other off. Boulders roll downhill when struck. Weapons suit materials: Firestorm burns wood and melts ice, Scattershot and Splitter shatter glass, Heavy shell and Digger crack stone and sandstone, and the Piercer is the answer to steel. Plain shells barely scratch stone and steel, and walls soak up blasts aimed at the tanks behind them: open the building first. The weapon list shows what each one is strong and weak against. Campaign levels vary: destroy every tank, bring down the buildings (demolition), hit a landmark, solve a trick shot in 3 shots, survive, or win with few shells. Every chapter has its own buildings of wood, sandstone, stone, glass, ice or steel. Knock out a support and a tank on top falls; bring a roof down and it crushes whoever is inside. Glass and ice shatter easily, steel barely dents.</p><h2>Special enemies</h2><p>Armored tanks barely notice hits from above, so hit them side-on. Shielded tanks recharge if you miss a turn. Burrowers dig in after firing: Digger and Seismic reach them. Medics repair their allies, so hit them first. Scouts move every turn. Bosses only take full damage from direct hits.</p><h2>4 · Stay alive</h2><p>Drive with A and D. Keys 1–5 use shield, repair, teleport, fuel and parachute. Parachutes open automatically.</p><h2>5 · Modes</h2><p><b>Quick battle</b> drops you straight into a fight. <b>Daily challenge</b> is the same battlefield for everyone each day, with a result to share. <b>Gauntlet</b> is a ladder of 10 rivals, each unlocking a new weapon and awarding up to three stars. <b>Custom match</b> supports 2–8 tanks, hot-seat friends and CPU opponents. <b>Online duel</b> connects two devices.</p><button class="wide primary" onclick="closeModal()">Got it</button><p class="ver" onclick="verTap()">Salvo 2 · version '+(globalThis.SALVO_BUILD||'development copy')+(profile.unlockAll?'<br><b>Test mode · every level unlocked</b>':'')+'</p>')
+ modal('How to play','<h2>Last tank standing</h2><p>Destroy the other tanks before they destroy you. Everyone gets one shot per turn. The last survivor wins the round. After 24 turns per player, highest hull wins.</p><h2>1 · Aim</h2><p>Drag out from your tank. Direction sets the barrel angle and distance sets power. Fine-tune with the sliders, or ← → for angle and ↑ ↓ for power. Wind pushes shells in the direction of the arrow.</p><h2>2 · Fire and correct</h2><p>Press Fire or Space. After a shot, a dashed line and an X show where your last shot went with its angle and power. Adjust from there. Tap the battlefield or press Space to skip CPU turns.</p><h2>3 · Weapons</h2><p>Tap the weapon box or press W. Shells are unlimited. Air strike and Meteor need a target: tap the ground, then fire.</p><h2>Tap during the shot</h2><p>While your shell flies, tap the battlefield, the TAP button or Space once. Shells and heavy shells dive straight down. The dotted aim preview also shrinks chapter by chapter and is gone on the Moon, where only the trace of your last shot is left. Enemy shells fly past buildings, so cover only protects them. Late chapters use layered fortresses (ice vaults, citadels, vaults) where each layer needs a different weapon, and energy shields are shredded by Scattershot and Splitter but shrug off the Piercer. In the campaign these tricks get scarce: unlimited for the first three chapters, then 5, 4, 3, 2 per level, and just one per level on the Moon. Splitter splits now. Scatter, Firestorm and Air strike burst in mid-air. Rollers, Eruption, Digger, Meteor and Atomic detonate on the spot.</p><h2>Things that react</h2><p>Jars, barrels and TNT explode when hit, and can set each other off. Boulders roll downhill when struck. Weapons suit materials: Firestorm burns wood and melts ice, Scattershot and Splitter shatter glass, Heavy shell and Digger crack stone and sandstone, and the Piercer is the answer to steel. Plain shells barely scratch stone and steel, and walls soak up blasts aimed at the tanks behind them: open the building first. The weapon list shows what each one is strong and weak against. Campaign levels vary: destroy every tank, bring down the buildings (demolition), hit a landmark, solve a trick shot in 3 shots, survive, or win with few shells. Every chapter has its own buildings of wood, sandstone, stone, glass, ice or steel. Knock out a support and a tank on top falls; bring a roof down and it crushes whoever is inside. Glass and ice shatter easily, steel barely dents.</p><h2>Special enemies</h2><p>Armored tanks barely notice hits from above, so hit them side-on. Shielded tanks recharge if you miss a turn. Burrowers dig in after firing: Digger and Seismic reach them. Medics repair their allies, so hit them first. Scouts move every turn. Bosses only take full damage from direct hits.</p><h2>4 · Stay alive</h2><p>Drive with A and D. Keys 1–5 use shield, repair, teleport, fuel and parachute. Parachutes open automatically.</p><h2>5 · Modes</h2><p><b>Quick battle</b> drops you straight into a fight. <b>Daily challenge</b> is the same battlefield for everyone each day, with a result to share. <b>Gauntlet</b> is a ladder of 10 rivals, each unlocking a new weapon and awarding up to three stars. <b>Custom match</b> supports 2–8 tanks, hot-seat friends and CPU opponents. <b>Online duel</b> connects two devices.</p><button class="wide primary" onclick="closeModal()">Got it</button><p class="ver" onclick="verTap()">Salvo 2 · version '+(globalThis.SALVO_BUILD||'development copy')+(profile.unlockAll?'<br><b>Test mode · every level unlocked</b>':'')+'</p>')
 }
 dialog.addEventListener('close',()=>{if(!dialog.open&&phase==='aim'&&remote&&s.active!==remote.side)remoteWait()});
 
@@ -2230,7 +2241,7 @@ const gate=k=>k*10; // stars needed to enter chapter k
 const levelOpen=g=>!!profile.unlockAll||g===0||(profile.camp?.[g-1]>0&&(g%8||campStars()>=gate(g/8)));
 const chapterOpen=k=>levelOpen(k*8);
 // CPU aim error falls in a straight line from the first level to the last: Egypt forgives, the Moon doesn't.
-const aiNoise=g=>14-11.4*g/63;
+const aiNoise=g=>14-12.2*g/63;
 // The Moon is the expert chapter: a clear step up on top of the straight line.
 const lunar=g=>Math.floor(g/8)===7;
 
@@ -2285,32 +2296,32 @@ const designs=[
  {forts:[{foe:1,tpl:'temple'}],tip:'A burrower on one side, a gunner beside two powder kegs on the other.',kinds:['burrower'],props:[{t:'tnt',foe:1,dx:-46},{t:'barrel',foe:1,dx:46},{t:'barrel',foe:0,dx:46}]},
  {forts:[{foe:0,tpl:'temple'}],tip:'The Serpent is a boss guarded by a burrower. Their kegs are stacked between them.',kinds:['boss','burrower'],props:[{t:'tnt',foe:0,dx:-50},{t:'tnt',foe:0,dx:-50,yb:26},{t:'barrel',foe:1,dx:48}]},
  // Arctic · medics, fuel drums and ice ridges
- {forts:[{foe:0,tpl:'icefort'}],tip:'Ice forts are slippery and shatter easily, but they fall hard. Fuel drums still explode in the cold. Two stand beside the shielded tank.',kinds:['shielded'],props:[{t:'barrel',foe:0,dx:-44},{t:'barrel',foe:0,dx:44}]},
+ {forts:[{foe:0,tpl:'icevault'}],tip:'Ice vault: ice walls around a steel cage. Melt or shatter the ice first, then pierce the cage. Ice forts are slippery and shatter easily, but they fall hard. Fuel drums still explode in the cold. Two stand beside the shielded tank.',kinds:['shielded'],props:[{t:'barrel',foe:0,dx:-44},{t:'barrel',foe:0,dx:44}]},
  {tip:'Demolition: bring down the radio mast and the ice fort. Ice shatters easily; the fuel depot does the rest.',forts:[{foe:0,tpl:'mast'},{at:.5,tpl:'icefort'}],props:[{t:'tnt',foe:0,dx:46},{t:'tnt',x:.62}]},
- {forts:[{foe:0,tpl:'mast'},{foe:1,tpl:'icefort'}],tip:'The radio mast stands beside a fuel depot.',props:[{t:'tnt',x:.765},{t:'barrel',x:.83}]},
+ {forts:[{foe:0,tpl:'mast'},{foe:1,tpl:'icevault'}],tip:'The radio mast stands beside a fuel depot.',props:[{t:'tnt',x:.765},{t:'barrel',x:.83}]},
  {tip:'Trick shot: the ice fort shatters, the mast deck snaps. Fuel drums sit between them. 3 shots.',spots:[.12,.6,.85],forts:[{foe:0,tpl:'icefort'},{foe:1,tpl:'mast'}],props:[{t:'tnt',foe:0,dx:110}]},
- {forts:[{foe:0,tpl:'mast'},{foe:1,tpl:'icefort'}],tip:'Survive four turns. The medic keeps the armored tank alive, unless the drums go up.',kinds:['medic','armored'],props:[{t:'barrel',foe:0,dx:46},{t:'barrel',foe:1,dx:-46}]},
+ {forts:[{foe:0,tpl:'mast'},{foe:1,tpl:'icevault'}],tip:'Survive four turns. The medic keeps the armored tank alive, unless the drums go up.',kinds:['medic','armored'],props:[{t:'barrel',foe:0,dx:46},{t:'barrel',foe:1,dx:-46}]},
  {forts:[{foe:0,tpl:'icefort'}],tip:'Eight shells across a hole in the ice. A drum stands at the target.',features:[{type:'pit',x:.5,w:220,d:160}],props:[{t:'barrel',foe:0,dx:-42},{t:'barrel',foe:0,dx:42}]},
- {forts:[{foe:0,tpl:'mast'},{foe:1,tpl:'icefort'}],tip:'Surrounded: a medic on one side, a shielded tank on the other, both beside fuel.',kinds:['medic','shielded'],props:[{t:'tnt',foe:0,dx:46},{t:'tnt',foe:1,dx:-46}]},
- {forts:[{foe:0,tpl:'icefort'},{foe:1,tpl:'mast'}],tip:'Kill the medic first, or the Blizzard keeps healing. The depot sits between them.',kinds:['boss','medic'],props:[{t:'tnt',foe:1,dx:-50},{t:'barrel',foe:1,dx:-80},{t:'tnt',foe:0,dx:-48}]},
+ {forts:[{foe:0,tpl:'mast'},{foe:1,tpl:'icevault'}],tip:'Surrounded: a medic on one side, a shielded tank on the other, both beside fuel.',kinds:['medic','shielded'],props:[{t:'tnt',foe:0,dx:46},{t:'tnt',foe:1,dx:-46}]},
+ {forts:[{foe:0,tpl:'icevault'},{foe:1,tpl:'mast'}],tip:'Kill the medic first, or the Blizzard keeps healing. The depot sits between them.',kinds:['boss','medic'],props:[{t:'tnt',foe:1,dx:-50},{t:'barrel',foe:1,dx:-80},{t:'tnt',foe:0,dx:-48}]},
  // Ring of Fire · everything at once, under an erupting volcano
  {tip:'A scout darts around the slopes. Amphorae of oil and a boulder wait above.',kinds:['scout'],props:[{t:'barrel',x:.7},{t:'barrel',x:.78},{t:'boulder',foe:0}]},
  {tip:'Demolition: bring down the villa and the colonnade. Tall marble columns fall like dominoes.',kinds:['armored'],forts:[{foe:0,tpl:'villa'},{at:.5,tpl:'colonnade'}],props:[{t:'boulder',foe:0},{t:'barrel',x:.6}]},
- {forts:[{foe:0,tpl:'colonnade'},{foe:1,tpl:'villa'}],tip:'Tall marble columns hold a tank high up. Topple one and the whole colonnade goes. A shielded tank guards the temple. Oil stores stand between them.',kinds:['shielded'],props:[{t:'tnt',x:.7},{t:'barrel',foe:0,dx:44}]},
+ {forts:[{foe:0,tpl:'colonnade'},{foe:1,tpl:'citadel'}],tip:'Citadel: stone towers around a wooden keep. Crack the stone, then burn the wood. Tall marble columns hold a tank high up. Topple one and the whole colonnade goes. A shielded tank guards the temple. Oil stores stand between them.',kinds:['shielded'],props:[{t:'tnt',x:.7},{t:'barrel',foe:0,dx:44}]},
  {tip:'Trick shot: topple the colonnade onto the villa. 3 shots.',spots:[.12,.6,.85],forts:[{foe:0,tpl:'colonnade'},{foe:1,tpl:'villa'}],props:[{t:'tnt',foe:0,dx:100}]},
  {tip:'Survive four turns against a scout and a burrower while the volcano erupts.',kinds:['scout','burrower'],props:[{t:'barrel',x:.6},{t:'barrel',x:.75},{t:'tnt',foe:1,dx:46}]},
  {forts:[{foe:0,tpl:'colonnade'}],tip:'Eight shells. The oil store beside the enemy is your best friend.',props:[{t:'tnt',foe:0,dx:-44},{t:'tnt',foe:0,dx:-44,yb:26}]},
- {forts:[{foe:0,tpl:'villa'},{foe:1,tpl:'colonnade'}],tip:'Three enemies: a medic, an armored tank and a scout. Oil and boulders everywhere.',kinds:['medic','armored','scout'],props:[{t:'tnt',foe:0,dx:46},{t:'boulder',foe:1},{t:'barrel',foe:2,dx:-46}]},
- {forts:[{foe:0,tpl:'villa'},{foe:1,tpl:'colonnade'}],tip:'Vulcan is a boss with a shielded guard. Break the shield, then hit Vulcan directly.',kinds:['boss','shielded'],props:[{t:'tnt',foe:0,dx:-48},{t:'boulder',foe:0},{t:'tnt',foe:1,dx:46}]},
+ {forts:[{foe:0,tpl:'citadel'},{foe:1,tpl:'colonnade'}],tip:'Three enemies: a medic, an armored tank and a scout. Oil and boulders everywhere.',kinds:['medic','armored','scout'],props:[{t:'tnt',foe:0,dx:46},{t:'boulder',foe:1},{t:'barrel',foe:2,dx:-46}]},
+ {forts:[{foe:0,tpl:'citadel'},{foe:1,tpl:'colonnade'}],tip:'Vulcan is a boss with a shielded guard. Break the shield, then hit Vulcan directly.',kinds:['boss','shielded'],props:[{t:'tnt',foe:0,dx:-48},{t:'boulder',foe:0},{t:'tnt',foe:1,dx:46}]},
  // Sea of Tranquility · low gravity, craters and every enemy type
  {tip:'Low gravity: shells fly much farther. Start with less power than you think. Fuel cells sit by the scout.',kinds:['scout'],props:[{t:'barrel',foe:0,dx:-46},{t:'barrel',foe:0,dx:46}]},
- {tip:'Demolition in low gravity: wreck the moon base and the lander. Glass breaks, steel only topples.',kinds:['shielded'],forts:[{foe:0,tpl:'base'},{at:.52,tpl:'lander'}],props:[{t:'tnt',foe:0,dx:-46}]},
- {forts:[{foe:0,tpl:'lander'},{foe:1,tpl:'base'}],tip:'The lander stands on steel legs with a fuel crate underneath. One spark sends it all flying. An armored tank guards the relay dish. A moon rock sits above it.',kinds:['armored'],props:[{t:'boulder',foe:0},{t:'tnt',x:.77}]},
+ {tip:'Vaults are layered: glass outside, steel inside, stone on top. Demolition in low gravity: wreck the moon base and the lander. Glass breaks, steel only topples.',kinds:['shielded'],forts:[{foe:0,tpl:'vault'},{at:.52,tpl:'lander'}],props:[{t:'tnt',foe:0,dx:-46}]},
+ {forts:[{foe:0,tpl:'lander'},{foe:1,tpl:'vault'}],tip:'Vault: a glass shell around a steel cage under a stone cap. Shatter, pierce, then crush, in that order. The lander stands on steel legs with a fuel crate underneath. One spark sends it all flying. An armored tank guards the relay dish. A moon rock sits above it.',kinds:['armored'],props:[{t:'boulder',foe:0},{t:'tnt',x:.77}]},
  {tip:'Trick shot in low gravity: the lander sits on a fuel crate. 3 shots.',spots:[.12,.6,.85],forts:[{foe:0,tpl:'lander'},{foe:1,tpl:'base'}],props:[{t:'barrel',foe:1,dx:-110}]},
- {forts:[{foe:1,tpl:'base'}],tip:'Survive four turns along Hadley Rille. Moon rocks above both enemies.',kinds:['scout','armored'],features:[{type:'pit',x:.45,w:180,d:150}],props:[{t:'boulder',foe:0},{t:'boulder',foe:1}]},
+ {forts:[{foe:1,tpl:'vault'}],tip:'Survive four turns along Hadley Rille. Moon rocks above both enemies.',kinds:['scout','armored'],features:[{type:'pit',x:.45,w:180,d:150}],props:[{t:'boulder',foe:0},{t:'boulder',foe:1}]},
  {forts:[{foe:0,tpl:'lander'}],tip:'Eight shells against armor in low gravity. A fuel cell sits at its side.',kinds:['armored'],props:[{t:'tnt',foe:0,dx:-44}]},
- {forts:[{foe:0,tpl:'base'},{foe:1,tpl:'lander'}],tip:'Shielded, medic and burrower: the full set, each beside a fuel cell.',kinds:['shielded','medic','burrower'],props:[{t:'barrel',foe:0,dx:44},{t:'tnt',foe:1,dx:-46},{t:'barrel',foe:2,dx:46}]},
- {forts:[{foe:0,tpl:'base'},{foe:1,tpl:'lander'}],tip:'Selene is the final boss, with a medic and a shielded guard. Everything you have learned, at once.',kinds:['boss','medic','shielded'],props:[{t:'tnt',foe:0,dx:-48},{t:'tnt',foe:1,dx:-48},{t:'boulder',foe:2}]}
+ {forts:[{foe:0,tpl:'vault'},{foe:1,tpl:'lander'}],tip:'Shielded, medic and burrower: the full set, each beside a fuel cell.',kinds:['shielded','medic','burrower'],props:[{t:'barrel',foe:0,dx:44},{t:'tnt',foe:1,dx:-46},{t:'barrel',foe:2,dx:46}]},
+ {forts:[{foe:0,tpl:'vault'},{foe:1,tpl:'lander'}],tip:'Selene is the final boss, with a medic and a shielded guard. Everything you have learned, at once.',kinds:['boss','medic','shielded'],props:[{t:'tnt',foe:0,dx:-48},{t:'tnt',foe:1,dx:-48},{t:'boulder',foe:2}]}
 ];
 // ---- Level generation -----------------------------------------------------------
 // Each chapter mixes four kinds of goal. Landmarks and hazards give every world its own character.
@@ -2323,7 +2334,7 @@ const hazardInfo={gusts:['SANDSTORM','Sandstorms whip up sudden gusts'],avalanch
 function levelInfo(g){
  let k=Math.floor(g/8),lv=g%8,ch=chapters[k],boss=lv===7,type=goalPlan[lv];
  if(type==='survive'&&k===0)type='destroy';
- let count=boss?1+(k>=4):type==='target'?1+(k>=5):type==='survive'?2:type==='ammo'?1:[k>=7?2:1,1,1,2,2,2,k>=6?3:2][lv];
+ let count=boss?1+(k>=4):type==='target'?1+(k>=5):type==='survive'?2:type==='ammo'?1:[k>=7?2:1,1,1,2,2,2,k===6?3:2][lv];
  let n=type==='survive'?4:type==='ammo'?8:type==='demolish'?(k?4:5):type==='trick'?3:0,pct=type==='demolish'?Math.min(.9,.72+k*.025):0;
  let par=boss?3+count*2:type==='target'?3+(k>=5):type==='ammo'?n-3:type==='demolish'?n-2:type==='trick'?n-1:count*2+1;
  let newW=lv===0?ch.unlock[0]:lv===4?ch.unlock[1]:undefined;
@@ -2347,7 +2358,8 @@ function levelMats(g){
 const counters={metal:['piercer','atomic','meteor'],stone:['heavy','digger','seismic','meteor'],sand:['digger','seismic','heavy'],wood:['firestorm','airstrike','roller'],glass:['scatter','splitter','airstrike'],ice:['firestorm','scatter','splitter']};
 function kitFor(g,open){
  const kit=open.map((n,j)=>j?0:999),mats=levelMats(g),have=j=>open[j]>0;
- mats.forEach((m,i)=>{const j=counters[m].map(id=>WEAPON[id]).find(have);if(j!==undefined)kit[j]+=i?1:2+(g%8===7)});
+ const lean=Math.floor(g/8)>=5;
+ mats.forEach((m,i)=>{const j=counters[m].map(id=>WEAPON[id]).find(have);if(j!==undefined)kit[j]+=(i||lean?1:2)+(g%8===7&&!i)});
  const spare=open.map((n,j)=>j).filter(j=>j&&have(j)&&!kit[j]);
  if(spare.length&&!lunar(g))kit[spare[(g*7)%spare.length]]=1;
  if(!mats.length)open.forEach((n,j)=>{if(j&&n)kit[j]=1});
@@ -2366,7 +2378,7 @@ function levelCfg(g){
  [.12,...[.76,.86,.95].slice(0,count)],[.48,.12,.88,.7]][count>2?0:[0,1,0,2,0,1,3][lv]];
  let theirs=weapons.map((w,j)=>j?0:999);for(const w of ch.sig)theirs[w]=(boss?2:1)+(k>=5)+(k>=7&&!boss);if(theirs[WEAPON.atomic])theirs[WEAPON.atomic]=1;
  if(g<6||type==='ammo')theirs.fill(0,1); // limited-shell levels: shells only for everyone
- c.seed=9000+g*131;c.rounds=1;c.credits=0;c.assist=g<3?2:1;c.map=worlds[ch.world].map;c.world=ch.world;
+ c.seed=9000+g*131;c.rounds=1;c.credits=0;c.assist=g<3?2:k>=7?0:Math.round(99-k*13);c.map=worlds[ch.world].map;c.world=ch.world;
  c.relief=ch.relief;c.gravity=ch.gravity;c.wind=ch.wind[Math.min(lv,ch.wind.length-1)];c.place=L.name;
  c.goal={type,n:L.n,pct:L.pct};
  // Mid-flight tricks (dive, split, burst, detonate) get scarcer: unlimited early, one per level on the Moon.
