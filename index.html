@@ -213,7 +213,7 @@ dialog.big{width:min(1060px,96vw)}
 <button id="fire" onclick="fire()"></button>
 </div></main>
 <dialog id="modal"><div id="body"></div></dialog>
-<script>globalThis.SALVO_BUILD="25 Dec 2026, 13:47 · 429311"</script><script>
+<script>globalThis.SALVO_BUILD="25 Dec 2026, 20:14 · 55d2a1"</script><script>
 (function(global,factory){typeof exports==="object"&&typeof module!=="undefined"?factory(exports):typeof define==="function"&&define.amd?define(["exports"],factory):(global=typeof globalThis!=="undefined"?globalThis:global||self,factory(global.planck={}))})(this,(function(exports2){"use strict";
 /**
  * Planck.js v1.4.2
@@ -383,6 +383,7 @@ function begin(s){
  }
  s.pads=s.players.map(p=>p.x);
  if('bodies' in s)delete s.bodies;
+ if(cfg.abilities)s.abilityLeft=cfg.abilities;else delete s.abilityLeft;
  if(cfg.forts||cfg.props||cfg.players.some(p=>p.kind))setupWorld(s);
 }
 // ---- Living battlefields: forts, objects, tank types, abilities ----------------------
@@ -1718,7 +1719,7 @@ function fire(incoming=false){
  if(!vertical(p)){let b=muzzle(p),path=[],i=0;while(!advance(s,b))if(i++%3===0)path.push(round(b.x),round(b.y));ghosts[p.id]={path,x:round(b.x),y:round(b.y),a:p.a,power:p.power}}
  turnFx={id:p.id,w:p.w,x:p.x,dmg:0,kills:0,self:0,direct:false,bounced:false,trick:false,long:false,near:1e9,hitHuman:false,bricks:0,chains:0,crush:0,collapse:false,ability:null};
  let mine=isMe(p.id)&&!incoming;
- abil={ready:mine&&!remote&&!!traits[p.w].ability,used:false,tick:0};flightSteps=0;
+ abil={ready:mine&&!remote&&!!traits[p.w].ability&&(s.abilityLeft??1)>0,used:false,tick:0};flightSteps=0;
  pendingShot=mine&&run.mode==='campaign'?{snap:structuredClone(s),pts:0,tick:-1}:null;
  if(s.bodies)Physics.reset(s); // rebuild the physics world from saved state, exactly as a replay will
  if(remote&&!incoming)sendMove();
@@ -1791,13 +1792,13 @@ const canAbility=()=>phase==='flight'&&abil.ready&&!abil.used&&!nature&&!replayi
 function triggerAbility(){
  if(!canAbility())return;
  let kind=traits[turnFx?.w??current().w].ability;
- balls=ability(s,balls,eventFx);abil.used=true;abil.tick=flightSteps;if(turnFx)turnFx.ability=kind;
+ balls=ability(s,balls,eventFx);abil.used=true;if(s.abilityLeft!==undefined)s.abilityLeft--;abil.tick=flightSteps;if(turnFx)turnFx.ability=kind;
  sound('click');buzz(20);abilityHint();coachDone('ability')
 }
 function abilityHint(){
  let el=$('ability'),show=canAbility();
  el.className=show?'on':'';
- if(show)el.innerHTML='<b>TAP</b> '+abilityNames[traits[current().w].ability]
+ if(show)el.innerHTML='<b>TAP</b> '+abilityNames[traits[current().w].ability]+(s.abilityLeft!==undefined?' <small>'+s.abilityLeft+' left</small>':'')
 }
 // ---- Best-shot replay (campaign) -------------------------------------------------
 function replayBest(){
@@ -2038,7 +2039,7 @@ function verTap(){
  help();dialog.scrollTop=1e5;toast(profile.unlockAll?'Test mode: every level unlocked':'Test mode off: levels lock as normal')
 }
 function help(){
- modal('How to play','<h2>Last tank standing</h2><p>Destroy the other tanks before they destroy you. Everyone gets one shot per turn. The last survivor wins the round. After 24 turns per player, highest hull wins.</p><h2>1 · Aim</h2><p>Drag out from your tank. Direction sets the barrel angle and distance sets power. Fine-tune with the sliders, or ← → for angle and ↑ ↓ for power. Wind pushes shells in the direction of the arrow.</p><h2>2 · Fire and correct</h2><p>Press Fire or Space. After a shot, a dashed line and an X show where your last shot went with its angle and power. Adjust from there. Tap the battlefield or press Space to skip CPU turns.</p><h2>3 · Weapons</h2><p>Tap the weapon box or press W. Shells are unlimited. Air strike and Meteor need a target: tap the ground, then fire.</p><h2>Tap during the shot</h2><p>While your shell flies, tap the battlefield, the TAP button or Space once. Shells and heavy shells dive straight down. Splitter splits now. Scatter, Firestorm and Air strike burst in mid-air. Rollers, Eruption, Digger, Meteor and Atomic detonate on the spot.</p><h2>Things that react</h2><p>Jars, barrels and TNT explode when hit, and can set each other off. Boulders roll downhill when struck. Weapons suit materials: Firestorm burns wood and melts ice, Scattershot and Splitter shatter glass, Heavy shell and Digger crack stone and sandstone, and the Piercer is the answer to steel. Plain shells barely scratch stone and steel, and walls soak up blasts aimed at the tanks behind them: open the building first. The weapon list shows what each one is strong and weak against. Campaign levels vary: destroy every tank, bring down the buildings (demolition), hit a landmark, solve a trick shot in 3 shots, survive, or win with few shells. Every chapter has its own buildings of wood, sandstone, stone, glass, ice or steel. Knock out a support and a tank on top falls; bring a roof down and it crushes whoever is inside. Glass and ice shatter easily, steel barely dents.</p><h2>Special enemies</h2><p>Armored tanks barely notice hits from above, so hit them side-on. Shielded tanks recharge if you miss a turn. Burrowers dig in after firing: Digger and Seismic reach them. Medics repair their allies, so hit them first. Scouts move every turn. Bosses only take full damage from direct hits.</p><h2>4 · Stay alive</h2><p>Drive with A and D. Keys 1–5 use shield, repair, teleport, fuel and parachute. Parachutes open automatically.</p><h2>5 · Modes</h2><p><b>Quick battle</b> drops you straight into a fight. <b>Daily challenge</b> is the same battlefield for everyone each day, with a result to share. <b>Gauntlet</b> is a ladder of 10 rivals, each unlocking a new weapon and awarding up to three stars. <b>Custom match</b> supports 2–8 tanks, hot-seat friends and CPU opponents. <b>Online duel</b> connects two devices.</p><button class="wide primary" onclick="closeModal()">Got it</button><p class="ver" onclick="verTap()">Salvo 2 · version '+(globalThis.SALVO_BUILD||'development copy')+(profile.unlockAll?'<br><b>Test mode · every level unlocked</b>':'')+'</p>')
+ modal('How to play','<h2>Last tank standing</h2><p>Destroy the other tanks before they destroy you. Everyone gets one shot per turn. The last survivor wins the round. After 24 turns per player, highest hull wins.</p><h2>1 · Aim</h2><p>Drag out from your tank. Direction sets the barrel angle and distance sets power. Fine-tune with the sliders, or ← → for angle and ↑ ↓ for power. Wind pushes shells in the direction of the arrow.</p><h2>2 · Fire and correct</h2><p>Press Fire or Space. After a shot, a dashed line and an X show where your last shot went with its angle and power. Adjust from there. Tap the battlefield or press Space to skip CPU turns.</p><h2>3 · Weapons</h2><p>Tap the weapon box or press W. Shells are unlimited. Air strike and Meteor need a target: tap the ground, then fire.</p><h2>Tap during the shot</h2><p>While your shell flies, tap the battlefield, the TAP button or Space once. Shells and heavy shells dive straight down. In the campaign these tricks get scarce: unlimited for the first three chapters, then 5, 4, 3, 2 per level, and just one per level on the Moon. Splitter splits now. Scatter, Firestorm and Air strike burst in mid-air. Rollers, Eruption, Digger, Meteor and Atomic detonate on the spot.</p><h2>Things that react</h2><p>Jars, barrels and TNT explode when hit, and can set each other off. Boulders roll downhill when struck. Weapons suit materials: Firestorm burns wood and melts ice, Scattershot and Splitter shatter glass, Heavy shell and Digger crack stone and sandstone, and the Piercer is the answer to steel. Plain shells barely scratch stone and steel, and walls soak up blasts aimed at the tanks behind them: open the building first. The weapon list shows what each one is strong and weak against. Campaign levels vary: destroy every tank, bring down the buildings (demolition), hit a landmark, solve a trick shot in 3 shots, survive, or win with few shells. Every chapter has its own buildings of wood, sandstone, stone, glass, ice or steel. Knock out a support and a tank on top falls; bring a roof down and it crushes whoever is inside. Glass and ice shatter easily, steel barely dents.</p><h2>Special enemies</h2><p>Armored tanks barely notice hits from above, so hit them side-on. Shielded tanks recharge if you miss a turn. Burrowers dig in after firing: Digger and Seismic reach them. Medics repair their allies, so hit them first. Scouts move every turn. Bosses only take full damage from direct hits.</p><h2>4 · Stay alive</h2><p>Drive with A and D. Keys 1–5 use shield, repair, teleport, fuel and parachute. Parachutes open automatically.</p><h2>5 · Modes</h2><p><b>Quick battle</b> drops you straight into a fight. <b>Daily challenge</b> is the same battlefield for everyone each day, with a result to share. <b>Gauntlet</b> is a ladder of 10 rivals, each unlocking a new weapon and awarding up to three stars. <b>Custom match</b> supports 2–8 tanks, hot-seat friends and CPU opponents. <b>Online duel</b> connects two devices.</p><button class="wide primary" onclick="closeModal()">Got it</button><p class="ver" onclick="verTap()">Salvo 2 · version '+(globalThis.SALVO_BUILD||'development copy')+(profile.unlockAll?'<br><b>Test mode · every level unlocked</b>':'')+'</p>')
 }
 dialog.addEventListener('close',()=>{if(!dialog.open&&phase==='aim'&&remote&&s.active!==remote.side)remoteWait()});
 
@@ -2368,6 +2369,8 @@ function levelCfg(g){
  c.seed=9000+g*131;c.rounds=1;c.credits=0;c.assist=g<3?2:1;c.map=worlds[ch.world].map;c.world=ch.world;
  c.relief=ch.relief;c.gravity=ch.gravity;c.wind=ch.wind[Math.min(lv,ch.wind.length-1)];c.place=L.name;
  c.goal={type,n:L.n,pct:L.pct};
+ // Mid-flight tricks (dive, split, burst, detonate) get scarcer: unlimited early, one per level on the Moon.
+ const tricks=[0,0,0,5,4,3,2,1][k];if(tricks)c.abilities=tricks;
  if(L.hazard){c.hazard={type:L.hazard,every:L.hazard==='gusts'||L.hazard==='whiteout'?2:L.hazard==='avalanche'?3:4};if(L.hazard==='whiteout')c.assist=0}
  c.players=[{name:'You',ai:0,color:0,loadout:mine,kitItems:[1+(count>1)+(type==='survive')-(k>=7),1+(type==='survive'&&k>=4),k>=2?1:0,1,1,0]}];
  for(let i=0;i<count;i++){
